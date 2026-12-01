@@ -7,6 +7,7 @@ const {
   resolvePendingDigestSummary,
   applyLeadEventToSummary,
   applyContactFormToSummary,
+  applyFluanceConfirmationToSummary,
   buildOpsFooterLinks,
   formatOpsDigestHtml,
   formatOpsDigestText,
@@ -222,4 +223,33 @@ test('formatOpsAlertText inclut les liens utilitaires en fin de message', () => 
   assert.match(text, /Alerte ops blogs/);
   assert.match(text, /- 5 erreurs serveur/);
   assert.match(text, /Liens utiles:\n- Logs de la fonction: https:\/\/example\.com\/logs/);
+});
+
+test('applyFluanceConfirmationToSummary compte les opt-ins fluance.io depuis les jetons DOI', () => {
+  const summaries = buildBlogOpsSummaries(SITE_CONFIGS);
+  const fluance = summaries.fluance;
+
+  assert.strictEqual(applyFluanceConfirmationToSummary({sourceOptin: '2pratiques', confirmed: true}, fluance), true);
+  assert.strictEqual(applyFluanceConfirmationToSummary({sourceOptin: '5joursofferts', confirmed: false}, fluance), true);
+  assert.strictEqual(applyFluanceConfirmationToSummary({sourceOptin: 'presentiel'}, fluance), true);
+
+  assert.strictEqual(fluance.optins, 3);
+  assert.strictEqual(fluance.confirmations, 1);
+});
+
+test('applyFluanceConfirmationToSummary ignore les jetons des blogs et les sources inconnues', () => {
+  const summaries = buildBlogOpsSummaries(SITE_CONFIGS);
+  const fluance = summaries.fluance;
+
+  // Jeton cree par captureLead pour un blog: deja compte via le journal des leads
+  assert.strictEqual(applyFluanceConfirmationToSummary({
+    siteSource: 'vie-explosive',
+    sourceOptin: '2pratiques',
+    confirmed: true,
+  }, fluance), false);
+  assert.strictEqual(applyFluanceConfirmationToSummary({sourceOptin: 'autre'}, fluance), false);
+  assert.strictEqual(applyFluanceConfirmationToSummary({}, fluance), false);
+
+  assert.strictEqual(fluance.optins, 0);
+  assert.strictEqual(fluance.confirmations, 0);
 });

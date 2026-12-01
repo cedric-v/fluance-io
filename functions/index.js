@@ -11280,6 +11280,9 @@ const {
   resolvePendingDigestSummary,
   applyLeadEventToSummary,
   applyContactFormToSummary,
+  applyFluanceConfirmationToSummary,
+  FLUANCE_OPS_SUMMARY_KEY,
+  FLUANCE_OPS_SUMMARY_LABEL,
   buildOpsFooterLinks,
   formatOpsDigestHtml,
   formatOpsDigestText,
@@ -11337,10 +11340,11 @@ async function collectBlogOpsStats(now, windowDays) {
   const sinceTs = Timestamp.fromDate(since);
   const summaries = buildBlogOpsSummaries(blogLeadHub.helpers.SITE_CONFIGS || {});
 
-  const [leadEventsSnapshot, contactSnapshot, pendingSnapshot] = await Promise.all([
+  const [leadEventsSnapshot, contactSnapshot, pendingSnapshot, recentConfirmationsSnapshot] = await Promise.all([
     db.collection('journal_evenements_leads').where('createdAt', '>=', sinceTs).get(),
     db.collection('journal_formulaires_contact').where('createdAt', '>=', sinceTs).get(),
     db.collection('newsletterConfirmations').where('confirmed', '==', false).get(),
+    db.collection('newsletterConfirmations').where('createdAt', '>=', sinceTs).get(),
   ]);
 
   const criticalErrors = [];
@@ -11355,6 +11359,18 @@ async function collectBlogOpsStats(now, windowDays) {
     const data = doc.data();
     const summary = ensureBlogSummary(summaries, data.site_source, data.blog_source);
     applyContactFormToSummary(data, summary);
+  });
+
+  // Les opt-ins de fluance.io ne passent pas par captureLead: sans ce comptage,
+  // la ligne Fluance du digest restait toujours a zero (faux signal d'alerte).
+  const fluanceSummary = ensureBlogSummary(
+      summaries,
+      FLUANCE_OPS_SUMMARY_KEY,
+      '',
+      FLUANCE_OPS_SUMMARY_LABEL,
+  );
+  recentConfirmationsSnapshot.docs.forEach((doc) => {
+    applyFluanceConfirmationToSummary(doc.data(), fluanceSummary);
   });
 
   let pendingTotal = 0;
