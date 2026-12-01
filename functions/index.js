@@ -3,7 +3,6 @@
  *
  * Fonctions :
  * - webhookStripe : Gère les webhooks Stripe pour générer les tokens
- * - webhookPayPal : Gère les webhooks PayPal pour générer les tokens
  * - createStripeCheckoutSession : Crée une session Stripe Checkout
  * - createUserToken : Crée manuellement un token pour un utilisateur
  * - verifyToken : Vérifie un token et crée le compte Firebase Auth
@@ -100,6 +99,22 @@ async function verifyIdToken(req) {
     console.warn('Invalid Firebase ID token:', error.message);
     return null;
   }
+}
+
+/**
+ * Contrôle la clé des endpoints manuels (COURSE_REMINDERS_API_KEY).
+ * Fail-closed et comparaison en temps constant.
+ * @param {object} req
+ * @return {'ok'|'invalid'|'not_configured'}
+ */
+function checkManualApiKey(req) {
+  const expectedKey = (process.env.COURSE_REMINDERS_API_KEY || '').trim();
+  if (!expectedKey) return 'not_configured';
+  const provided = String(req.headers['x-api-key'] || req.query.apiKey || '');
+  if (!provided) return 'invalid';
+  const a = crypto.createHash('sha256').update(provided).digest();
+  const b = crypto.createHash('sha256').update(expectedKey).digest();
+  return crypto.timingSafeEqual(a, b) ? 'ok' : 'invalid';
 }
 
 /**
@@ -4102,517 +4117,6 @@ Session: ${session.id}
 
       res.status(200).json({received: true});
     });
-
-/**
- * Webhook PayPal - Gère les paiements réussis, annulations et échecs
- * Région : europe-west1 (Belgique)
- * Utilise les secrets Firebase pour Mailjet
- */
-exports.webhookPayPal = onRequest(
-    {
-      region: 'europe-west1',
-      secrets: ['MAILJET_API_KEY', 'MAILJET_API_SECRET', 'ADMIN_EMAIL'],
-    },
-    async (req, res) => {
-      const event = req.body;
-
-      // Gérer les événements de paiement réussi
-      if (event.event_type === 'PAYMENT.CAPTURE.COMPLETED' ||
-      event.event_type === 'CHECKOUT.ORDER.APPROVED') {
-        const resource = event.resource;
-        const customerEmail = resource.payer?.email_address ||
-        resource.purchase_units?.[0]?.payee?.email_address;
-        // amount et currency ne sont plus utilisés car on utilise uniquement les métadonnées
-        // const amount = resource.amount?.value || resource.purchase_units?.[0]?.amount?.value;
-        // const currency = resource.amount?.currency_code ||
-        //   resource.purchase_units?.[0]?.amount?.currency_code || 'CHF';
-
-        if (!customerEmail) {
-          console.error('No email found in PayPal event');
-          return res.status(400).send('No email found');
-        }
-
-        // Vérifier si ce paiement est destiné au nouveau système (Firebase)
-        // ⚠️ IMPORTANT : Pas de fallback - seuls les paiements avec custom_id commençant par 'firebase_' sont traités
-        const customId = resource.custom_id || '';
-        if (!customId.startsWith('firebase_')) {
-          console.log(`Paiement PayPal ignoré - custom_id: ${customId || 'non défini'} (pas pour Firebase)`);
-          return res.status(200).json({received: true, ignored: true});
-        }
-
-        // Déterminer le produit depuis custom_id uniquement (pas de fallback)
-        // Format attendu : 'firebase_21jours' ou 'firebase_complet'
-        const product = customId.replace('firebase_', '');
-        if (product !== '21jours' && product !== 'complet') {
-          console.error(`Paiement PayPal ignoré - produit invalide: ${product}`);
-          return res.status(200).json({received: true, ignored: true});
-        }
-
-        try {
-        // Récupérer les coordonnées complémentaires depuis PayPal
-          const payer = resource.payer || {};
-          const purchaseUnits = resource.purchase_units || [];
-          const shipping = purchaseUnits[0]?.shipping || {};
-          const payerName = payer.name || {};
-          const customerName = payerName.given_name && payerName.surname ?
-          `${payerName.given_name} ${payerName.surname}` : null;
-          const customerPhone = payer.phone?.phone_number?.national_number || null;
-          // Formater l'adresse PayPal si disponible
-          let fullAddress = null;
-          if (shipping.address) {
-            const addressParts = [];
-            if (shipping.address.address_line_1) addressParts.push(shipping.address.address_line_1);
-            if (shipping.address.address_line_2) addressParts.push(shipping.address.address_line_2);
-            if (shipping.address.admin_area_2) addressParts.push(shipping.address.admin_area_2); // Ville
-            if (shipping.address.postal_code) addressParts.push(shipping.address.postal_code);
-            if (shipping.address.country_code) addressParts.push(shipping.address.country_code);
-            if (addressParts.length > 0) {
-              fullAddress = addressParts.join(', ');
-            }
-          }
-
-          // Récupérer le montant en CHF depuis PayPal
-          const amount = purchaseUnits[0]?.amount || {};
-          const value = parseFloat(amount.value || 0);
-          const currency = (amount.currency_code || 'CHF').toUpperCase();
-          let amountCHF = 0;
-
-          // Convertir en CHF si nécessaire (taux approximatifs)
-          if (currency === 'CHF') {
-            amountCHF = value;
-          } else if (currency === 'EUR') {
-            amountCHF = value * 1.05; // Approximation 1 EUR = 1.05 CHF
-          } else if (currency === 'USD') {
-            amountCHF = value * 0.95; // Approximation 1 USD = 0.95 CHF
-          } else {
-            amountCHF = value; // Par défaut, considérer comme CHF
-          }
-
-          // Extraire la langue depuis les métadonnées PayPal (défaut: 'fr')
-          const langue = resource.custom_id?.locale || resource.custom_id?.langue || 'fr';
-
-          await createTokenAndSendEmail(
-              customerEmail,
-              product,
-              30,
-              process.env.MAILJET_API_KEY,
-              process.env.MAILJET_API_SECRET,
-              amountCHF,
-              customerName,
-              customerPhone,
-              fullAddress,
-              langue,
-          );
-          console.log(
-              `Token created and email sent to ${customerEmail} for product ${product}, amount: ${amountCHF} CHF`,
-          );
-          return res.status(200).json({received: true});
-        } catch (error) {
-          console.error('Error creating token:', error);
-
-          // ⚠️ ALERTE ADMIN + AUDIT : un échec ici laisse un client payant
-          // sans accès. On alerte immédiatement pour éviter les pertes silencieuses.
-          try {
-            await db.collection('audit_payments').add({
-              email: (customerEmail || '').toLowerCase().trim(),
-              products: [product],
-              amount: parseFloat(resource.purchase_units?.[0]?.amount?.value) || 0,
-              currency: 'CHF',
-              stripeSessionId: resource.custom_id || '',
-              stripePaymentIntentId: resource.id || '',
-              status: 'error',
-              error: error.message,
-              timestamp: FieldValue.serverTimestamp(),
-              metadata: resource,
-              system: 'firebase',
-              type: 'online_product',
-              gateway: 'paypal',
-            });
-          } catch (auditError) {
-            console.error('Error logging PayPal audit error:', auditError.message);
-          }
-
-          try {
-            if (process.env.MAILJET_API_KEY && process.env.MAILJET_API_SECRET) {
-              await sendAdminAlert(
-                  {
-                    subject: '🔴 Paiement PayPal accepté mais accès non livré',
-                    message: `Un paiement PayPal a réussi mais le traitement du produit en ligne a échoué.
-
-Email client: ${customerEmail || 'N/A'}
-Produit: ${product}
-Custom ID: ${resource.custom_id || 'N/A'}
-
-⚠️ ACTION REQUISE : vérifiez l'accès du client (token / document Firestore) et envoyez-lui le lien d'activation.`,
-                    severity: 'high',
-                    metadata: {
-                      customerEmail,
-                      product,
-                      customId: resource.custom_id,
-                      error: error.message,
-                    },
-                  },
-                  process.env.MAILJET_API_KEY,
-                  process.env.MAILJET_API_SECRET,
-              );
-            }
-          } catch (alertError) {
-            console.error('❌ Erreur lors de l\'envoi de l\'alerte admin:', alertError.message);
-          }
-
-          return res.status(500).send('Error processing payment');
-        }
-      }
-
-      // Gérer les événements d'annulation d'abonnement PayPal
-      if (event.event_type === 'BILLING.SUBSCRIPTION.CANCELLED' ||
-      event.event_type === 'BILLING.SUBSCRIPTION.SUSPENDED') {
-        const resource = event.resource;
-        const customerEmail = resource.subscriber?.email_address ||
-        resource.payer?.email_address;
-
-        if (!customerEmail) {
-          console.error('No email found in PayPal subscription cancellation event');
-          return res.status(400).send('No email found');
-        }
-
-        // Vérifier si c'est pour le système Firebase via custom_id
-        const customId = resource.custom_id || '';
-        if (!customId.startsWith('firebase_')) {
-          console.log(`PayPal subscription cancellation ignored - custom_id: ${customId || 'non défini'}`);
-          return res.status(200).json({received: true, ignored: true});
-        }
-
-        // Vérifier le produit
-        const product = customId.replace('firebase_', '');
-        if (product !== 'complet') {
-          console.log(`PayPal subscription cancellation ignored - produit: ${product} ` +
-          `(seul 'complet' peut être annulé)`);
-          return res.status(200).json({received: true, ignored: true});
-        }
-
-        try {
-        // Retirer le produit "complet" de l'utilisateur
-          await removeProductFromUser(customerEmail, 'complet');
-          console.log(`PayPal subscription ${event.event_type} and product 'complet' removed for ${customerEmail}`);
-          return res.status(200).json({received: true});
-        } catch (error) {
-          console.error('Error removing product after PayPal subscription cancellation:', error);
-          return res.status(500).send('Error processing cancellation');
-        }
-      }
-
-      // Gérer les événements d'échec de paiement PayPal
-      if (event.event_type === 'BILLING.SUBSCRIPTION.PAYMENT.FAILED' ||
-      event.event_type === 'PAYMENT.SALE.DENIED') {
-        const resource = event.resource;
-        const customerEmail = resource.subscriber?.email_address ||
-        resource.payer?.email_address;
-
-        if (!customerEmail) {
-          console.error('No email found in PayPal payment failed event');
-          return res.status(400).send('No email found');
-        }
-
-        // Note: Pour les échecs de paiement, on ne retire pas immédiatement l'accès
-        // On pourrait envoyer un email de notification au client
-        // L'accès sera retiré seulement si l'abonnement est finalement annulé
-        console.log(`PayPal payment failed for ${customerEmail}, event: ${event.event_type}`);
-        // TODO: Envoyer un email de notification au client
-        return res.status(200).json({received: true});
-      }
-
-      res.status(200).json({received: true});
-    });
-
-/**
- * Crée une session Stripe Checkout
- * Région : europe-west1 (Belgique)
- * Utilise les secrets Firebase pour Stripe
- */
-exports.createStripeCheckoutSession = onCall(
-    {
-      region: 'europe-west1',
-      secrets: [
-        'STRIPE_SECRET_KEY',
-        // Secrets optionnels (si configurés, ils sont prioritaires).
-        // Sinon, le prix est créé automatiquement dans Stripe à la première
-        // demande (auto-provisioning, voir services/stripePrices.js).
-        'STRIPE_PRICE_ID_RDV_CLARTE_UNIQUE',
-        'STRIPE_PRICE_ID_RDV_CLARTE_ABONNEMENT',
-        'STRIPE_TAX_ENABLED',
-      ],
-    },
-    async (request) => {
-      const {product, variant, locale = 'fr', includeSosDos = false, email = null, firstName = null, lastName = null} = request.data;
-
-      // Valider les paramètres
-      const VALID_PRODUCTS = ['21jours', 'complet', 'rdv-clarte', 'focus-sos', 'site-vitrine', 'diagnostic-digital', 'flow_pass', 'semester_pass'];
-      if (!product || !VALID_PRODUCTS.includes(product)) {
-        throw new HttpsError('invalid-argument', `Product must be one of: ${VALID_PRODUCTS.join(', ')}`);
-      }
-
-      // Validations par produit
-      const VALID_VARIANTS = {
-        'complet': ['mensuel', 'trimestriel', 'ma_pratique_mensuel', 'ma_pratique_annuel'],
-        'rdv-clarte': ['unique', 'abonnement'],
-        'focus-sos': ['unique', '3x'],
-        'site-vitrine': ['5x'],
-        'diagnostic-digital': ['unique'],
-      };
-      if (VALID_VARIANTS[product]) {
-        const v = variant || (product === 'rdv-clarte' ? 'unique' : null);
-        if (!v || !VALID_VARIANTS[product].includes(v)) {
-          throw new HttpsError('invalid-argument', `Variant for "${product}" must be one of: ${VALID_VARIANTS[product].join(', ')}`);
-        }
-      }
-
-      // Instancier Stripe (nécessaire pour l'auto-provisioning des prix)
-      let stripe;
-      try {
-        stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
-      } catch {
-        throw new HttpsError('failed-precondition',
-            'Stripe package not installed. Run: npm install stripe in functions/ directory');
-      }
-
-      // Déterminer le Price ID du produit principal
-      // (auto-provisioning : créé automatiquement dans Stripe si nécessaire)
-      let priceId;
-      try {
-        priceId = await ensureStripePrice(stripe, db, product, variant);
-      } catch (priceError) {
-        console.error(
-            'createStripeCheckoutSession — tarif Stripe indisponible:',
-            product, variant, priceError);
-        throw new HttpsError('internal',
-            `Tarif Stripe indisponible pour ${product}${variant ? ' / ' + variant : ''}. ` +
-            `Détail : ${priceError.message}`);
-      }
-
-      // Déterminer le mode (payment pour one-time, subscription pour abonnements)
-      const isSubscription = product === 'complet' ||
-        (product === 'rdv-clarte' && variant === 'abonnement') ||
-        product === 'semester_pass' ||
-        (product === 'focus-sos' && variant === '3x') ||
-        (product === 'site-vitrine' && variant === '5x');
-      const mode = isSubscription ? 'subscription' : 'payment';
-
-      // Line items : produit principal (+ cross-sell SOS Dos si demandé)
-      const lineItems = [
-        {
-          price: priceId,
-          quantity: 1,
-        },
-      ];
-
-      // Cross-sell "SOS Dos & Cervicales" (Order Bump) — uniquement pour 21jours et complet
-      if (includeSosDos && (product === '21jours' || product === 'complet')) {
-        lineItems.push({
-          price: STRIPE_PRICE_ID_SOS_DOS_CERVICALES,
-          quantity: 1,
-        });
-      }
-
-      // URLs de redirection selon le produit et la locale
-      const langPrefix = locale === 'en' ? '/en' : '';
-      let baseUrl; let successUrl; let cancelUrl;
-      if (product === 'rdv-clarte' || product === 'focus-sos' || product === 'site-vitrine' || product === 'diagnostic-digital') {
-      // Produits cedricv.com
-        baseUrl = 'https://cedricv.com';
-        if (product === 'site-vitrine') {
-          successUrl = `${baseUrl}/merci-paiement/?session_id={CHECKOUT_SESSION_ID}`;
-          cancelUrl = `${baseUrl}/paiement/site-vitrine/`;
-        } else if (product === 'diagnostic-digital') {
-          successUrl = `${baseUrl}${langPrefix}/confirmation` +
-            `?session_id={CHECKOUT_SESSION_ID}&produit=diagnostic-digital`;
-          cancelUrl = `${baseUrl}${langPrefix}/digital-manager`;
-        } else {
-          successUrl = `${baseUrl}${langPrefix}/confirmation?session_id={CHECKOUT_SESSION_ID}`;
-          cancelUrl = product === 'rdv-clarte' ?
-            `${baseUrl}${langPrefix}/rdv/clarte` :
-            `${baseUrl}${langPrefix}/accompagnement/formules/focus-sos/bdc/3x/`;
-        }
-      } else {
-      // Produits fluance.io
-        baseUrl = 'https://fluance.io';
-        successUrl = `${baseUrl}${langPrefix}/success?session_id={CHECKOUT_SESSION_ID}`;
-        cancelUrl = `${baseUrl}${langPrefix}/cancel`;
-      }
-
-      try {
-        // Métadonnées communes
-        const metadata = {
-          system: 'firebase',
-          product,
-          locale: locale === 'en' ? 'en' : 'fr',
-        };
-        if (variant) metadata.variant = variant;
-        if (includeSosDos) metadata.includeSosDos = 'true';
-        if (email) metadata.email = email;
-        if (firstName) metadata.firstName = firstName;
-        if (lastName) metadata.lastName = lastName;
-
-        // Créer la session Checkout
-        // NOTE : pour les paiements uniques, pas de payment_method_types → Stripe
-        // utilise la configuration par défaut du Dashboard (carte, Klarna, PayPal...).
-        // Pour les ABONNEMENTS, on restreint explicitement les méthodes : Klarna
-        // (et les autres BNPL) ne supporte PAS Checkout en mode abonnement et ne
-        // fonctionne avec les abonnements qu'en facturation manuelle (send_invoice),
-        // donc incompatible avec notre prélèvement automatique (charge_automatically).
-        const sessionParams = {
-          line_items: lineItems,
-          mode: mode,
-          success_url: successUrl,
-          cancel_url: cancelUrl,
-          // Définir la langue de l'interface Stripe Checkout
-          locale: locale === 'en' ? 'en' : 'fr',
-          metadata,
-        };
-
-        // Abonnements : méthodes de paiement compatibles avec les paiements
-        // récurrents automatiques (card, Link, PayPal, Amazon Pay supportent les
-        // abonnements ; Klarna non). SEPA exclu ici car l'abonnement est facturé
-        // en CHF et SEPA ne supporte que l'EUR.
-        if (mode === 'subscription') {
-          sessionParams.payment_method_types = ['card', 'link', 'paypal', 'amazon_pay'];
-        }
-
-        // Email du client (nécessaire pour les abonnements — envoi des factures)
-        if (email) {
-          sessionParams.customer_email = email;
-        }
-
-        // TVA automatique (Stripe Tax) — uniquement pour le diagnostic digital ET
-        // uniquement si la variable d'environnement STRIPE_TAX_ENABLED='true' est
-        // configurée (par défaut : pas de TVA, aucun impact sur les autres produits).
-        // Stripe collecte l'adresse de facturation du client et applique la TVA
-        // suisse (8,1%) pour les clients suisses, et 0% / reverse charge pour les
-        // clients étrangers B2B (via tax_id_collection). Le prix affiché reste HT.
-        if (product === 'diagnostic-digital' && process.env.STRIPE_TAX_ENABLED === 'true') {
-          sessionParams.automatic_tax = {enabled: true};
-          sessionParams.tax_id_collection = {enabled: true};
-        }
-
-        // Pour les paiements uniques : métadonnées aussi sur le Payment Intent
-        // (nécessaire pour les remboursements qui récupèrent les métadonnées depuis le Payment Intent)
-        if (mode === 'payment') {
-          sessionParams.payment_intent_data = {
-            metadata,
-          };
-        }
-
-        // Pour les abonnements : métadonnées aussi dans la subscription
-        if (mode === 'subscription') {
-          sessionParams.subscription_data = {
-            metadata,
-            // Période d'essai gratuite de 14 jours pour le produit "complet"
-            ...(product === 'complet' ? {trial_period_days: 14} : {}),
-          };
-        }
-
-        const session = await stripe.checkout.sessions.create(sessionParams);
-
-        // 🛒 Suivi panier abandonné pour le produit 21 jours : on enregistre la
-        // session dès sa création pour pouvoir relancer l'email si le paiement
-        // n'est pas finalisé (relances à +2h et +20h, avant expiration Stripe ~24h).
-        if (product === '21jours' && email) {
-          try {
-            await db.collection('abandonedCheckouts').doc(session.id).set({
-              sessionId: session.id,
-              email: email.toLowerCase().trim(),
-              firstName: firstName || '',
-              product,
-              variant: variant || null,
-              status: 'pending',
-              createdAt: FieldValue.serverTimestamp(),
-              expiresAt: Timestamp.fromDate(
-                  new Date(Date.now() + 24 * 60 * 60 * 1000)),
-              remindersSent: 0,
-              updatedAt: FieldValue.serverTimestamp(),
-            });
-            console.log(`🛒 Abandoned checkout tracked: ${session.id} (${email}, ${product})`);
-          } catch (abandonError) {
-            // Ne jamais bloquer le checkout si le suivi panier échoue.
-            console.error('❌ Error tracking abandoned checkout:', abandonError.message);
-          }
-        }
-
-        return {
-          success: true,
-          sessionId: session.id,
-          url: session.url,
-        };
-      } catch (error) {
-        console.error('Error creating Stripe Checkout session:', error);
-        throw new HttpsError('internal', `Error creating checkout session: ${error.message}`);
-      }
-    });
-
-/**
- * Valide un code partenaire et retourne la remise applicable
- */
-exports.validatePartnerCode = onRequest(
-    {
-      region: 'europe-west1',
-      cors: ALLOWED_WEB_ORIGINS,
-    },
-    async (req, res) => {
-      const code = req.query.code;
-
-      if (!code) {
-        return res.status(400).json({valid: false, error: 'Code is required'});
-      }
-
-      // Configuration des codes partenaires
-      // Format: { code: { discountPercent: number, description: string, validFor: string[] } }
-      const PARTNER_CODES = {
-        'DUPLEX10': {
-          discountPercent: 10,
-          description: 'Remise Duplex 10%',
-          validFor: ['semester_pass'], // Valide uniquement pour Pass Semestriel
-        },
-        'RETRAITE50': {
-          discountPercent: 50,
-          description: 'Remise Retraite 50%',
-          validFor: ['flow_pass', 'semester_pass'], // Valide pour Flow Pass et Pass Semestriel
-        },
-      // Ajoutez d'autres codes ici
-      // 'AUTRECODE': {
-      //   discountPercent: 15,
-      //   description: 'Autre remise',
-      //   validFor: ['semester_pass', 'flow_pass'],
-      // },
-      };
-
-      const normalizedCode = code.toUpperCase().trim();
-      const partnerCode = PARTNER_CODES[normalizedCode];
-
-      if (!partnerCode) {
-        return res.json({
-          valid: false,
-          message: 'Code invalide',
-        });
-      }
-
-      // Vérifier pour quel produit le code est valide (optionnel, peut être passé en paramètre)
-      const validFor = req.query.validFor || 'semester_pass';
-      if (partnerCode.validFor && !partnerCode.validFor.includes(validFor)) {
-        return res.json({
-          valid: false,
-          message: 'Ce code n\'est pas valide pour cette formule',
-        });
-      }
-
-      return res.json({
-        valid: true,
-        discountPercent: partnerCode.discountPercent,
-        discount: partnerCode.discountPercent, // Pour compatibilité
-        description: partnerCode.description,
-        message: `Remise de ${partnerCode.discountPercent}% appliquée !`,
-      });
-    },
-);
 
 /**
  * Lien de reprise « 5 jours » (ré-engagement) — endpoint public signé.
@@ -12793,14 +12297,16 @@ exports.sendTrialFollowUpsManual = onRequest(
       cors: true,
     },
     async (req, res) => {
-    // Vérification basique de sécurité
-      const apiKey = req.query.apiKey || req.headers['x-api-key'];
-      const expectedKey = process.env.COURSE_REMINDERS_API_KEY;
-
-      if (expectedKey && apiKey !== expectedKey) {
-        return res.status(403).json({
+      // 🔒 Fail-closed : ces endpoints envoient des emails en masse. Avant,
+      // la clé n'était vérifiée que si COURSE_REMINDERS_API_KEY existait,
+      // donc l'endpoint était public tant qu'elle n'était pas configurée.
+      const keyCheck = checkManualApiKey(req);
+      if (keyCheck !== 'ok') {
+        return res.status(keyCheck === 'not_configured' ? 503 : 403).json({
           error: 'Unauthorized',
-          message: 'Invalid API key',
+          message: keyCheck === 'not_configured' ?
+            'COURSE_REMINDERS_API_KEY non configurée : exécution refusée.' :
+            'Invalid API key',
         });
       }
 
@@ -12832,14 +12338,16 @@ exports.sendCourseRemindersManual = onRequest(
       cors: true,
     },
     async (req, res) => {
-    // Vérification basique de sécurité (optionnel : ajouter une clé API)
-      const apiKey = req.query.apiKey || req.headers['x-api-key'];
-      const expectedKey = process.env.COURSE_REMINDERS_API_KEY;
-
-      if (expectedKey && apiKey !== expectedKey) {
-        return res.status(403).json({
+      // 🔒 Fail-closed : ces endpoints envoient des emails en masse. Avant,
+      // la clé n'était vérifiée que si COURSE_REMINDERS_API_KEY existait,
+      // donc l'endpoint était public tant qu'elle n'était pas configurée.
+      const keyCheck = checkManualApiKey(req);
+      if (keyCheck !== 'ok') {
+        return res.status(keyCheck === 'not_configured' ? 503 : 403).json({
           error: 'Unauthorized',
-          message: 'Invalid API key',
+          message: keyCheck === 'not_configured' ?
+            'COURSE_REMINDERS_API_KEY non configurée : exécution refusée.' :
+            'Invalid API key',
         });
       }
 
@@ -12979,20 +12487,19 @@ exports.cancelCoursesBelowMinParticipantsManual = onRequest(
       const dryRun = req.query.preview === '1' || req.query.preview === 'true';
 
       // 🔒 Endpoint destructif (il annule des cours et envoie des emails) :
-      // contrairement aux autres endpoints manuels, la clé API est OBLIGATOIRE
-      // dès qu'on ne fait pas un simple aperçu. Sans clé configurée, on refuse
-      // plutôt que d'exposer un déclencheur public.
+      // la clé API est OBLIGATOIRE dès qu'on ne fait pas un simple aperçu.
+      // Sans clé configurée, on refuse plutôt que d'exposer un déclencheur
+      // public.
       if (!dryRun) {
-        const expectedKey = process.env.COURSE_REMINDERS_API_KEY;
-        if (!expectedKey) {
+        const keyCheck = checkManualApiKey(req);
+        if (keyCheck === 'not_configured') {
           return res.status(503).json({
             success: false,
             error: 'NOT_CONFIGURED',
             message: 'COURSE_REMINDERS_API_KEY non configurée : exécution refusée.',
           });
         }
-        const apiKey = req.query.apiKey || req.headers['x-api-key'];
-        if (apiKey !== expectedKey) {
+        if (keyCheck !== 'ok') {
           return res.status(403).json({success: false, error: 'Unauthorized'});
         }
       }
@@ -14058,6 +13565,15 @@ exports.syncPlanningManual = onRequest(
       cors: true,
     },
     async (req, res) => {
+      // 🔒 Endpoint volontairement public (lien cité dans l'alerte admin
+      // d'annulation, voir minParticipantsService) : il ne fait que relancer
+      // la synchro horaire. On limite donc le débit pour éviter l'abus
+      // (quota Google Calendar, écritures Firestore).
+      const ipLimit = await checkRateLimit(`ip:${getClientIp(req)}`, 'syncPlanningManual', 10, 3600);
+      if (ipLimit.limited) {
+        return res.status(429).json({error: 'Rate limited'});
+      }
+
       if (!googleService) {
         return res.status(500).json({error: 'GoogleService not available'});
       }
@@ -14085,10 +13601,9 @@ exports.syncPlanningManual = onRequest(
           helpMessage = ' See CORRIGER_SECRET_GOOGLE_SERVICE_ACCOUNT.md for help.';
         }
 
-        return res.status(500).json({
-          error: errorMessage + helpMessage,
-          details: process.env.NODE_ENV === 'development' ? error.stack : undefined,
-        });
+        // Détail uniquement dans les logs : l'endpoint est public.
+        console.error(`syncPlanningManual failed: ${errorMessage}${helpMessage}`);
+        return res.status(500).json({error: 'Sync failed'});
       }
     },
 );
@@ -15322,6 +14837,18 @@ exports.getUserBookings = onRequest(
         return res.status(400).json({error: 'email is required'});
       }
 
+      // 🔒 Authentification requise : sans elle, n'importe qui obtenait les
+      // réservations complètes (données personnelles, IDs réutilisables par
+      // transferCourseBooking) d'un email arbitraire.
+      const idToken = await verifyIdToken(req);
+      if (!idToken) {
+        return res.status(401).json({error: 'Authentication required'});
+      }
+      const tokenEmail = (idToken.email || '').toLowerCase().trim();
+      if (!tokenEmail || tokenEmail !== String(email).toLowerCase().trim()) {
+        return res.status(403).json({error: 'Email does not match authenticated account'});
+      }
+
       // 🔒 Anti-énumération : rate limiting par IP et par email
       const ipLimit = await checkRateLimit(`ip:${getClientIp(req)}`, 'getUserBookings', 20, 3600);
       if (ipLimit.limited) {
@@ -15457,6 +14984,19 @@ exports.transferCourseBooking = onRequest(
 
       if (!bookingId || !newCourseId || !email) {
         return res.status(400).json({error: 'bookingId, newCourseId and email are required'});
+      }
+
+      // 🔒 Même règle que cancelCourseBooking : compte Firebase authentifié
+      // dont l'email correspond à la réservation (email + bookingId ne
+      // suffisent plus). Les liens envoyés par email passent par
+      // transferCourseBookingByToken, non concerné.
+      const idToken = await verifyIdToken(req);
+      if (!idToken) {
+        return res.status(401).json({error: 'Authentication required'});
+      }
+      const tokenEmail = (idToken.email || '').toLowerCase().trim();
+      if (!tokenEmail || tokenEmail !== String(email).toLowerCase().trim()) {
+        return res.status(403).json({error: 'Email does not match authenticated account'});
       }
 
       try {
