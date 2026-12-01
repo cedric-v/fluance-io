@@ -50,11 +50,19 @@ service cloud.firestore {
         allow read: if true;
         // Écriture autorisée sans authentification (commentaires publics avec nom)
         // Les commentaires sont modérés par validation du contenu côté client
-        allow create: if request.resource.data.keys().hasAll(['name', 'text', 'timestamp'])
+        // 🔒 Champs exactement attendus (hasOnly), tailles bornées et
+        // horodatage serveur imposé : empêche d'ajouter des champs
+        // arbitraires, de stocker des documents énormes ou d'antidater un
+        // commentaire pour le placer en tête de liste.
+        allow create: if request.resource.data.keys().hasOnly(['name', 'text', 'timestamp'])
+                      && request.resource.data.keys().hasAll(['name', 'text', 'timestamp'])
                       && request.resource.data.name is string
                       && request.resource.data.text is string
                       && request.resource.data.name.size() > 0
-                      && request.resource.data.text.size() > 0;
+                      && request.resource.data.name.size() <= 100
+                      && request.resource.data.text.size() > 0
+                      && request.resource.data.text.size() <= 5000
+                      && request.resource.data.timestamp == request.time;
         // Pas de modification ni suppression (commentaires immuables)
         allow update, delete: if false;
       }
