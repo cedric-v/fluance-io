@@ -58,6 +58,7 @@ const {loadEmailTemplate} = require('./services/emailTemplates');
 // abonnements Mollie encore actifs (plus aucun nouveau paiement Mollie).
 // À supprimer avec la section TRANSITION en fin de fichier.
 const {mollieService} = require('./services/mollieService');
+const {getPayPalConfig, verifyPayPalWebhook} = require('./services/paypalWebhook');
 const {PubSub} = require('@google-cloud/pubsub');
 const {onMessagePublished} = require('firebase-functions/v2/pubsub');
 
@@ -100,6 +101,22 @@ async function verifyIdToken(req) {
     console.warn('Invalid Firebase ID token:', error.message);
     return null;
   }
+}
+
+/**
+ * Contrôle la clé des endpoints manuels (COURSE_REMINDERS_API_KEY).
+ * Fail-closed et comparaison en temps constant.
+ * @param {object} req
+ * @return {'ok'|'invalid'|'not_configured'}
+ */
+function checkManualApiKey(req) {
+  const expectedKey = (process.env.COURSE_REMINDERS_API_KEY || '').trim();
+  if (!expectedKey) return 'not_configured';
+  const provided = String(req.headers['x-api-key'] || req.query.apiKey || '');
+  if (!provided) return 'invalid';
+  const a = crypto.createHash('sha256').update(provided).digest();
+  const b = crypto.createHash('sha256').update(expectedKey).digest();
+  return crypto.timingSafeEqual(a, b) ? 'ok' : 'invalid';
 }
 
 /**
@@ -4114,6 +4131,31 @@ exports.webhookPayPal = onRequest(
       secrets: ['MAILJET_API_KEY', 'MAILJET_API_SECRET', 'ADMIN_EMAIL'],
     },
     async (req, res) => {
+      if (req.method !== 'POST') {
+        return res.status(405).send('Method Not Allowed');
+      }
+
+      // 🔒 Authenticité : sans vérification de signature, n'importe qui
+      // pouvait forger un « PAYMENT.CAPTURE.COMPLETED » et recevoir un accès
+      // payant. Fail-closed : sans configuration PayPal, on refuse (503 →
+      // PayPal réessaie pendant ~3 jours, le temps de configurer).
+      const paypalConfig = getPayPalConfig();
+      if (!paypalConfig) {
+        console.error('PayPal webhook rejected: PAYPAL_CLIENT_ID / PAYPAL_CLIENT_SECRET / ' +
+          'PAYPAL_WEBHOOK_ID not configured');
+        return res.status(503).send('PayPal webhook verification not configured');
+      }
+      try {
+        const verified = await verifyPayPalWebhook(req, paypalConfig);
+        if (!verified) {
+          console.warn('PayPal webhook rejected: invalid signature');
+          return res.status(401).send('Invalid signature');
+        }
+      } catch (error) {
+        console.error('PayPal webhook verification error:', error.message);
+        return res.status(502).send('Verification unavailable');
+      }
+
       const event = req.body;
 
       // Gérer les événements de paiement réussi
@@ -12793,14 +12835,16 @@ exports.sendTrialFollowUpsManual = onRequest(
       cors: true,
     },
     async (req, res) => {
-    // Vérification basique de sécurité
-      const apiKey = req.query.apiKey || req.headers['x-api-key'];
-      const expectedKey = process.env.COURSE_REMINDERS_API_KEY;
-
-      if (expectedKey && apiKey !== expectedKey) {
-        return res.status(403).json({
+      // 🔒 Fail-closed : ces endpoints envoient des emails en masse. Avant,
+      // la clé n'était vérifiée que si COURSE_REMINDERS_API_KEY existait,
+      // donc l'endpoint était public tant qu'elle n'était pas configurée.
+      const keyCheck = checkManualApiKey(req);
+      if (keyCheck !== 'ok') {
+        return res.status(keyCheck === 'not_configured' ? 503 : 403).json({
           error: 'Unauthorized',
-          message: 'Invalid API key',
+          message: keyCheck === 'not_configured' ?
+            'COURSE_REMINDERS_API_KEY non configurée : exécution refusée.' :
+            'Invalid API key',
         });
       }
 
@@ -12832,14 +12876,16 @@ exports.sendCourseRemindersManual = onRequest(
       cors: true,
     },
     async (req, res) => {
-    // Vérification basique de sécurité (optionnel : ajouter une clé API)
-      const apiKey = req.query.apiKey || req.headers['x-api-key'];
-      const expectedKey = process.env.COURSE_REMINDERS_API_KEY;
-
-      if (expectedKey && apiKey !== expectedKey) {
-        return res.status(403).json({
+      // 🔒 Fail-closed : ces endpoints envoient des emails en masse. Avant,
+      // la clé n'était vérifiée que si COURSE_REMINDERS_API_KEY existait,
+      // donc l'endpoint était public tant qu'elle n'était pas configurée.
+      const keyCheck = checkManualApiKey(req);
+      if (keyCheck !== 'ok') {
+        return res.status(keyCheck === 'not_configured' ? 503 : 403).json({
           error: 'Unauthorized',
-          message: 'Invalid API key',
+          message: keyCheck === 'not_configured' ?
+            'COURSE_REMINDERS_API_KEY non configurée : exécution refusée.' :
+            'Invalid API key',
         });
       }
 
@@ -12979,20 +13025,19 @@ exports.cancelCoursesBelowMinParticipantsManual = onRequest(
       const dryRun = req.query.preview === '1' || req.query.preview === 'true';
 
       // 🔒 Endpoint destructif (il annule des cours et envoie des emails) :
-      // contrairement aux autres endpoints manuels, la clé API est OBLIGATOIRE
-      // dès qu'on ne fait pas un simple aperçu. Sans clé configurée, on refuse
-      // plutôt que d'exposer un déclencheur public.
+      // la clé API est OBLIGATOIRE dès qu'on ne fait pas un simple aperçu.
+      // Sans clé configurée, on refuse plutôt que d'exposer un déclencheur
+      // public.
       if (!dryRun) {
-        const expectedKey = process.env.COURSE_REMINDERS_API_KEY;
-        if (!expectedKey) {
+        const keyCheck = checkManualApiKey(req);
+        if (keyCheck === 'not_configured') {
           return res.status(503).json({
             success: false,
             error: 'NOT_CONFIGURED',
             message: 'COURSE_REMINDERS_API_KEY non configurée : exécution refusée.',
           });
         }
-        const apiKey = req.query.apiKey || req.headers['x-api-key'];
-        if (apiKey !== expectedKey) {
+        if (keyCheck !== 'ok') {
           return res.status(403).json({success: false, error: 'Unauthorized'});
         }
       }
@@ -14058,6 +14103,15 @@ exports.syncPlanningManual = onRequest(
       cors: true,
     },
     async (req, res) => {
+      // 🔒 Endpoint volontairement public (lien cité dans l'alerte admin
+      // d'annulation, voir minParticipantsService) : il ne fait que relancer
+      // la synchro horaire. On limite donc le débit pour éviter l'abus
+      // (quota Google Calendar, écritures Firestore).
+      const ipLimit = await checkRateLimit(`ip:${getClientIp(req)}`, 'syncPlanningManual', 10, 3600);
+      if (ipLimit.limited) {
+        return res.status(429).json({error: 'Rate limited'});
+      }
+
       if (!googleService) {
         return res.status(500).json({error: 'GoogleService not available'});
       }
@@ -14085,10 +14139,9 @@ exports.syncPlanningManual = onRequest(
           helpMessage = ' See CORRIGER_SECRET_GOOGLE_SERVICE_ACCOUNT.md for help.';
         }
 
-        return res.status(500).json({
-          error: errorMessage + helpMessage,
-          details: process.env.NODE_ENV === 'development' ? error.stack : undefined,
-        });
+        // Détail uniquement dans les logs : l'endpoint est public.
+        console.error(`syncPlanningManual failed: ${errorMessage}${helpMessage}`);
+        return res.status(500).json({error: 'Sync failed'});
       }
     },
 );
@@ -15322,6 +15375,18 @@ exports.getUserBookings = onRequest(
         return res.status(400).json({error: 'email is required'});
       }
 
+      // 🔒 Authentification requise : sans elle, n'importe qui obtenait les
+      // réservations complètes (données personnelles, IDs réutilisables par
+      // transferCourseBooking) d'un email arbitraire.
+      const idToken = await verifyIdToken(req);
+      if (!idToken) {
+        return res.status(401).json({error: 'Authentication required'});
+      }
+      const tokenEmail = (idToken.email || '').toLowerCase().trim();
+      if (!tokenEmail || tokenEmail !== String(email).toLowerCase().trim()) {
+        return res.status(403).json({error: 'Email does not match authenticated account'});
+      }
+
       // 🔒 Anti-énumération : rate limiting par IP et par email
       const ipLimit = await checkRateLimit(`ip:${getClientIp(req)}`, 'getUserBookings', 20, 3600);
       if (ipLimit.limited) {
@@ -15457,6 +15522,19 @@ exports.transferCourseBooking = onRequest(
 
       if (!bookingId || !newCourseId || !email) {
         return res.status(400).json({error: 'bookingId, newCourseId and email are required'});
+      }
+
+      // 🔒 Même règle que cancelCourseBooking : compte Firebase authentifié
+      // dont l'email correspond à la réservation (email + bookingId ne
+      // suffisent plus). Les liens envoyés par email passent par
+      // transferCourseBookingByToken, non concerné.
+      const idToken = await verifyIdToken(req);
+      if (!idToken) {
+        return res.status(401).json({error: 'Authentication required'});
+      }
+      const tokenEmail = (idToken.email || '').toLowerCase().trim();
+      if (!tokenEmail || tokenEmail !== String(email).toLowerCase().trim()) {
+        return res.status(403).json({error: 'Email does not match authenticated account'});
       }
 
       try {
