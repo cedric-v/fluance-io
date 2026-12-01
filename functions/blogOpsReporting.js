@@ -116,6 +116,26 @@ function resolvePendingDigestSummary(data) {
 }
 
 /**
+ * Opt-ins du site principal fluance.io (2 pratiques, 5 jours offerts, stages,
+ * presentiel). Ils passent par subscribeToNewsletter & co, pas par captureLead,
+ * et n'ecrivent donc rien dans journal_evenements_leads: on les compte a partir
+ * des jetons DOI de newsletterConfirmations crees sur la periode.
+ * Les jetons des blogs (siteSource renseigne) sont ignores: ils sont deja
+ * comptes via le journal des leads.
+ */
+function applyFluanceConfirmationToSummary(data, summary) {
+  if (data.siteSource || !FLUANCE_PENDING_SOURCE_OPTINS.has(data.sourceOptin)) {
+    return false;
+  }
+
+  summary.optins++;
+  if (data.confirmed === true) {
+    summary.confirmations++;
+  }
+  return true;
+}
+
+/**
  * Applique un evenement du journal des leads a un resume de site.
  * Alimente aussi la liste des erreurs critiques le cas echeant.
  */
@@ -289,6 +309,9 @@ module.exports = {
   resolvePendingDigestSummary,
   applyLeadEventToSummary,
   applyContactFormToSummary,
+  applyFluanceConfirmationToSummary,
+  FLUANCE_OPS_SUMMARY_KEY,
+  FLUANCE_OPS_SUMMARY_LABEL,
   buildOpsFooterLinks,
   formatOpsFooterHtml,
   formatOpsFooterText,
