@@ -1,5 +1,3 @@
-const {createMollieClient} = require('@mollie/api-client');
-
 class MollieService {
   constructor() {
     this.mollieClient = null;
@@ -16,6 +14,8 @@ class MollieService {
       throw new Error('MOLLIE_API_KEY secret not configured');
     }
 
+    // Chargé à la demande : seules les fonctions Mollie (transition) en ont besoin.
+    const {createMollieClient} = require('@mollie/api-client');
     this.mollieClient = createMollieClient({apiKey});
   }
 

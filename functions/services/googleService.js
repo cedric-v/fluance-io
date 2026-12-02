@@ -7,7 +7,10 @@
  * - L'écriture dans Google Sheets pour le suivi
  */
 
-const {google} = require('googleapis');
+// googleapis est chargé à la demande (dans initialize) : ce module est
+// importé au démarrage de toutes les fonctions, et charger googleapis coûte
+// ~0,5 s et plusieurs dizaines de Mo à chaque démarrage à froid, y compris
+// pour des fonctions qui ne l'utilisent jamais (ex. getAvailableCourses).
 const {Timestamp, FieldValue} = require('firebase-admin/firestore');
 
 // Configuration des IDs (à définir via les secrets Firebase)
@@ -88,6 +91,7 @@ class GoogleService {
         );
       }
 
+      const {google} = require('googleapis');
       this.auth = new google.auth.GoogleAuth({
         credentials,
         scopes: [

@@ -57,11 +57,18 @@ const {loadEmailTemplate} = require('./services/emailTemplates');
 // abonnements Mollie encore actifs (plus aucun nouveau paiement Mollie).
 // À supprimer avec la section TRANSITION en fin de fichier.
 const {mollieService} = require('./services/mollieService');
-const {PubSub} = require('@google-cloud/pubsub');
 const {onMessagePublished} = require('firebase-functions/v2/pubsub');
 
-// PubSub client for publishing messages from HTTP function
-const pubSubClient = new PubSub();
+// Client Pub/Sub créé à la demande (utilisé uniquement par webhookMollie) :
+// @google-cloud/pubsub coûte ~150 ms à charger à chaque démarrage à froid.
+let pubSubClient = null;
+function getPubSubClient() {
+  if (!pubSubClient) {
+    const {PubSub} = require('@google-cloud/pubsub');
+    pubSubClient = new PubSub();
+  }
+  return pubSubClient;
+}
 
 // Hostnames autorisés pour la vérification Turnstile (bonnes pratiques 2026 :
 // lier le token au domaine de rendu du widget, en plus de la clé secrète).
@@ -15408,7 +15415,7 @@ exports.webhookMollie = onRequest(
         // Cela permet de répondre immédiatement à Mollie pour éviter les timeouts
         const dataBuffer = Buffer.from(JSON.stringify({paymentId}));
 
-        await pubSubClient
+        await getPubSubClient()
             .topic('process-mollie-payment')
             .publishMessage({data: dataBuffer});
 

@@ -382,6 +382,26 @@
     }
   }
 
+  /**
+   * Récupère la liste des cours. Au premier chargement, réutilise la requête
+   * lancée par le script inline de la page (window.__fluanceCoursesRequest),
+   * partie avant même le téléchargement de booking.js. Les appels suivants
+   * (rafraîchissement 30 s, retour sur l'onglet) font une requête normale.
+   */
+  async function fetchCoursesData() {
+    const earlyRequest = window.__fluanceCoursesRequest;
+    if (earlyRequest) {
+      window.__fluanceCoursesRequest = null;
+      try {
+        return await earlyRequest;
+      } catch (e) {
+        // Requête anticipée échouée : on retente normalement ci-dessous
+      }
+    }
+    const response = await fetch(`${CONFIG.API_BASE_URL}/getAvailableCourses`);
+    return response.json();
+  }
+
   async function loadAvailableCoursesInner(container) {
 
     // 1. Affichage immédiat du cache local (stale-while-revalidate)
@@ -397,8 +417,7 @@
 
     // 2. Rafraîchissement en arrière-plan
     try {
-      const response = await fetch(`${CONFIG.API_BASE_URL}/getAvailableCourses`);
-      const data = await response.json();
+      const data = await fetchCoursesData();
 
       if (!data.success || !data.courses.length) {
         // Ne pas écraser une liste déjà affichée par un message vide
