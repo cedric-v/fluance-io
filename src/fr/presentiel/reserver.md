@@ -23,6 +23,15 @@ preconnects:
   </header>
 
   <!-- Liste des cours disponibles -->
+  <!-- Lance la requête des cours dès la lecture du HTML, en parallèle du
+       téléchargement de booking.js, qui la réutilise au premier affichage. -->
+  <script>
+    try {
+      window.__fluanceCoursesRequest = fetch('https://europe-west1-fluance-protected-content.cloudfunctions.net/getAvailableCourses')
+        .then(function (r) { return r.json(); });
+      window.__fluanceCoursesRequest.catch(function () {});
+    } catch (e) {}
+  </script>
   <div id="courses-list" class="grid md:grid-cols-2 lg:grid-cols-3 gap-6 mb-12">
     <div class="col-span-full text-center py-12">
       <div class="animate-spin w-8 h-8 border-4 border-fluance border-t-transparent rounded-full mx-auto mb-4"></div>

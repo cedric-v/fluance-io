@@ -5,10 +5,15 @@
 > (frais en CHF moins élevés qu'avec Mollie). `createMollieCheckoutSession` et
 > `cancelMollieSubscription` ont été supprimés.
 >
-> ⚠️ **Exceptions conservées (TRANSITION)** : `webhookMollie` + `processMolliePayment`
-> restent actifs pour traiter les **abonnements Mollie encore en cours**
-> (renouvellements, pass). Ils seront supprimés quand tous les abonnements
-> Mollie existants seront terminés. Ce document est conservé à titre historique.
+> ✅ **Transition terminée (2 décembre 2026)** : plus aucun abonnement Mollie actif.
+> `webhookMollie`, `processMolliePayment`, `services/mollieService.js` et les
+> dépendances `@mollie/api-client` / `@google-cloud/pubsub` ont été retirés du code.
+> Le déploiement CI (`--only` par lots) ne supprime pas les fonctions retirées :
+> les supprimer une fois à la main avec
+> `firebase functions:delete webhookMollie processMolliePayment --region europe-west1`,
+> puis désactiver le webhook côté Mollie, supprimer le topic Pub/Sub
+> `process-mollie-payment` et le secret `MOLLIE_API_KEY`.
+> Ce document est conservé à titre historique.
 
 ---
 
