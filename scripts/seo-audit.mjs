@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// >>> seo-guard:vendor v1.1.0 sha256:635c0efcea2c
+// >>> seo-guard:vendor v1.1.1 sha256:1647f2bf89f8
 // Source de vérité : tools/seo-guard/seo-audit.mjs — cette copie est générée.
 // Ne pas éditer ici : corriger l'amont puis resynchroniser (`npm run sync`).
 // <<< seo-guard:vendor
@@ -360,6 +360,9 @@ function checkSitemapLastmod(files) {
 
 /** Règles de redirection (`_redirects`, format Cloudflare). */
 function readRedirectRules() {
+  // `redirects` est optionnel : un site statique sans fichier de redirections
+  // (legacy, Pages sans `_redirects`) ne doit pas faire planter l'audit.
+  if (!config.redirects) return [];
   const path = join(ROOT, config.redirects);
   if (!existsSync(path)) return [];
   return readFileSync(path, 'utf8')
