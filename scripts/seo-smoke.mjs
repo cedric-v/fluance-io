@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// >>> seo-guard:vendor v1.0.0 sha256:53d225f5400d
+// >>> seo-guard:vendor v1.1.1 sha256:b91fb7562aca
 // Source de vérité : tools/seo-guard/seo-smoke.mjs — cette copie est générée.
 // Ne pas éditer ici : corriger l'amont puis resynchroniser (`npm run sync`).
 // <<< seo-guard:vendor
@@ -7,7 +7,11 @@
  * Smoke test SEO après déploiement.
  *
  * Vérifie les URL du sitemap audité sur l'URL réellement déployée : code HTTP,
- * `noindex`, canonical attendu et présence de JSON-LD.
+ * `noindex`, canonical attendu, balise meta robots et présence de JSON-LD.
+ *
+ * Une directive meta robots restrictive (reprise de contenu bridée) fait échouer
+ * le test : elle prive aussi les Aperçus IA et le Mode IA de Google. Une balise
+ * absente ou sans `max-image-preview:large` n'est qu'un avertissement.
  *
  * Usage :
  *   node scripts/seo-smoke.mjs --base-url https://... --dist dist
@@ -79,6 +83,39 @@ function getAttribute(tag, name) {
   return tag.match(new RegExp(`\\b${name}\\s*=\\s*(["'])(.*?)\\1`, 'i'))?.[2] || '';
 }
 
+/** Directives meta robots normalisées en `name → value`. */
+function parseRobotsDirectives(content) {
+  const directives = new Map();
+  for (const raw of (content || '').split(',')) {
+    const token = raw.trim().toLowerCase();
+    if (!token) continue;
+    const separator = token.indexOf(':');
+    const name = separator < 0 ? token : token.slice(0, separator).trim();
+    const value = separator < 0 ? '' : token.slice(separator + 1).trim();
+    if (name) directives.set(name, value);
+  }
+  return directives;
+}
+
+/** Directives qui limitent la reprise du contenu (snippets, images, aperçus). */
+function restrictiveRobotsDirectives(directives) {
+  const offenders = [];
+  for (const [name, value] of directives) {
+    if (name === 'nosnippet' || name === 'noimageindex' || name === 'none') {
+      offenders.push(name);
+      continue;
+    }
+    if (
+      (name === 'max-snippet' || name === 'max-video-preview') &&
+      value !== '' &&
+      value !== '-1'
+    ) {
+      offenders.push(`${name}:${value}`);
+    }
+  }
+  return offenders;
+}
+
 // 404 est temporaire pendant la propagation d'un nouveau déploiement Cloudflare.
 const RETRYABLE_STATUS = new Set([404, 408, 425, 429, 500, 502, 503, 504]);
 
@@ -104,6 +141,7 @@ async function fetchWithRetry(path) {
 
 const paths = [...expectedPages.keys()];
 const failures = [];
+const warnings = [];
 let completed = 0;
 
 async function worker() {
@@ -113,11 +151,23 @@ async function worker() {
     try {
       const response = await fetchWithRetry(path);
       const html = await response.text();
+      const robotsTag = html.match(/<meta\b[^>]*\bname=["']robots["'][^>]*>/i)?.[0];
+      const robots = parseRobotsDirectives(getAttribute(robotsTag || '', 'content'));
       if (response.status !== 200) {
         failures.push(`${path} : HTTP ${response.status} (attendu 200)`);
-      } else if (/name=["']robots["'][^>]*content=["'][^"']*noindex/i.test(html)) {
+      } else if (robots.has('noindex') || robots.has('none')) {
         failures.push(`${path} : page indexable renvoyée avec robots noindex.`);
       } else {
+        const restrictive = restrictiveRobotsDirectives(robots);
+        if (restrictive.length > 0) {
+          failures.push(
+            `${path} : balise meta robots restrictive (${restrictive.join(', ')}) — Google ne peut plus citer librement.`
+          );
+        } else if (!robotsTag) {
+          warnings.push(`${path} : balise meta robots absente.`);
+        } else if (robots.get('max-image-preview') !== 'large') {
+          warnings.push(`${path} : max-image-preview:large absent.`);
+        }
         const canonicalTag = html.match(
           /<link\b[^>]*\brel=["'][^"']*canonical[^"']*["'][^>]*>/i
         )?.[0];
@@ -157,5 +207,8 @@ if (failures.length > 0) {
   console.error(`💥 Smoke SEO : ${failures.length} échec(s) sur ${completed} page(s).`);
   process.exit(1);
 }
+
+for (const warning of warnings.slice(0, 20)) console.warn(`⚠️  ${warning}`);
+if (warnings.length > 20) console.warn(`⚠️  … (+${warnings.length - 20} avertissement(s))`);
 
 console.log(`✅ Smoke SEO : ${completed} page(s) valides, sitemap et robots.txt accessibles.`);

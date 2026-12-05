@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// >>> seo-guard:vendor v1.0.0 sha256:1eac18a2f28c
+// >>> seo-guard:vendor v1.1.1 sha256:1647f2bf89f8
 // Source de vérité : tools/seo-guard/seo-audit.mjs — cette copie est générée.
 // Ne pas éditer ici : corriger l'amont puis resynchroniser (`npm run sync`).
 // <<< seo-guard:vendor
@@ -7,9 +7,9 @@
  * Audit SEO déterministe du build statique.
  *
  * Contrôle toutes les pages HTML générées, le sitemap, robots.txt, les
- * canonicals, les alternates hreflang, le JSON-LD, les liens internes et le
- * manifeste des routes. Aucun accès réseau : le contrôle est reproductible et
- * rapide en CI.
+ * canonicals, les alternates hreflang, la balise meta robots, le JSON-LD, les
+ * liens internes et le manifeste des routes. Aucun accès réseau : le contrôle
+ * est reproductible et rapide en CI.
  *
  * Configuration : `scripts/seo-audit.config.mjs` (seul fichier qui doit
  * différer d'un dépôt à l'autre).
@@ -60,6 +60,12 @@ const DEFAULT_SEVERITY = {
   redirectShadowsPage: 'warn',
   xDefault: 'warn',
   linkToRedirect: 'warn',
+  // Balise meta robots : une directive restrictive prive aussi les Aperçus IA
+  // et le Mode IA de Google (doc Search Central). Une balise absente ou sans
+  // `max-image-preview:large` est sous-optimale, mais pas cassante.
+  robotsRestrictive: 'fail',
+  robotsMissing: 'warn',
+  robotsImagePreview: 'warn',
 };
 
 function check(id, message) {
@@ -138,6 +144,48 @@ function normalizeUrl(value) {
 function limitList(items, max = 8) {
   if (items.length <= max) return items.join(', ');
   return `${items.slice(0, max).join(', ')} … (+${items.length - max})`;
+}
+
+/**
+ * Directives de la balise meta robots, normalisées en `name → value`.
+ * `content="index, follow, max-snippet:-1"` donne `{index: '', follow: '',
+ * 'max-snippet': '-1'}`.
+ */
+function parseRobotsDirectives(content) {
+  const directives = new Map();
+  for (const raw of (content || '').split(',')) {
+    const token = raw.trim().toLowerCase();
+    if (!token) continue;
+    const separator = token.indexOf(':');
+    const name = separator < 0 ? token : token.slice(0, separator).trim();
+    const value = separator < 0 ? '' : token.slice(separator + 1).trim();
+    if (name) directives.set(name, value);
+  }
+  return directives;
+}
+
+/**
+ * Directives qui limitent la reprise du contenu par Google.
+ *
+ * Elles s'appliquent à « tous les types de résultats de recherche (recherche
+ * sur le Web Google, Google Images, Discover, l'Assistant, les Aperçus IA et le
+ * Mode IA) » et empêchent « l'utilisation du contenu en tant qu'entrée directe
+ * pour les Aperçus IA et le Mode IA » (doc Search Central, balise meta robots).
+ * Un `max-snippet` chiffré oublié dans un vieux gabarit coûte donc bien plus
+ * que quelques caractères de description.
+ */
+function restrictiveRobotsDirectives(content) {
+  const offenders = [];
+  for (const [name, value] of parseRobotsDirectives(content)) {
+    if (name === 'nosnippet' || name === 'noimageindex' || name === 'none') {
+      offenders.push(name);
+      continue;
+    }
+    if (name === 'max-snippet' || name === 'max-video-preview') {
+      if (value !== '' && value !== '-1') offenders.push(`${name}:${value}`);
+    }
+  }
+  return offenders;
 }
 
 /**
@@ -312,6 +360,9 @@ function checkSitemapLastmod(files) {
 
 /** Règles de redirection (`_redirects`, format Cloudflare). */
 function readRedirectRules() {
+  // `redirects` est optionnel : un site statique sans fichier de redirections
+  // (legacy, Pages sans `_redirects`) ne doit pas faire planter l'audit.
+  if (!config.redirects) return [];
   const path = join(ROOT, config.redirects);
   if (!existsSync(path)) return [];
   return readFileSync(path, 'utf8')
@@ -421,6 +472,28 @@ if (!existsSync(DIST)) {
 
 const htmlFiles = walk(DIST).filter((path) => path.endsWith('.html'));
 const pages = new Map();
+/** Pages indexables dont la balise meta robots bride la reprise de contenu. */
+const robotsRestricted = new Map();
+const robotsMissing = [];
+const robotsNoLargePreview = new Map();
+
+/**
+ * Contrôle de la balise meta robots d'une page indexable.
+ *
+ * Les résultats sont agrégés puis remontés une seule fois par type de défaut :
+ * un gabarit fautif concerne toutes les pages à la fois, inutile d'imprimer
+ * 300 lignes.
+ */
+function collectRobotsMetadata(route, robots, present) {
+  const offenders = restrictiveRobotsDirectives(robots);
+  if (offenders.length > 0) robotsRestricted.set(route, offenders.join(', '));
+  if (!present) {
+    robotsMissing.push(route);
+    return;
+  }
+  const preview = parseRobotsDirectives(robots).get('max-image-preview');
+  if (preview !== 'large') robotsNoLargePreview.set(route, preview || 'absente');
+}
 
 for (const path of htmlFiles) {
   const route = htmlPathToRoute(path);
@@ -452,7 +525,9 @@ for (const path of htmlFiles) {
       return { hreflang: attrs.hreflang.toLowerCase(), href: attrs.href || '' };
     });
 
-  const isNoindex = robots.toLowerCase().includes('noindex') || route === '/404.html';
+  const robotsDirectives = parseRobotsDirectives(robots);
+  const isNoindex =
+    robotsDirectives.has('noindex') || robotsDirectives.has('none') || route === '/404.html';
   const isExcluded = isExcludedRoute(route);
   const isIndexable = !isNoindex && !isExcluded;
 
@@ -494,6 +569,7 @@ for (const path of htmlFiles) {
     }
 
     parseJsonLd(html, route);
+    collectRobotsMetadata(route, robots, Boolean(robotsTag));
   }
   pages.set(route, {
     route,
@@ -507,6 +583,32 @@ for (const path of htmlFiles) {
     alternates,
     isIndexable,
   });
+}
+
+// Balise meta robots : agrégée une seule fois, pas une ligne par page.
+if (robotsRestricted.size > 0) {
+  check(
+    'robotsRestrictive',
+    `${robotsRestricted.size} page(s) indexable(s) portent une balise meta robots restrictive — Google ne peut plus citer ni illustrer librement (Aperçus IA et Mode IA inclus) : ${limitList(
+      [...robotsRestricted].map(([route, directives]) => `${route} (${directives})`)
+    )}.`
+  );
+}
+if (robotsMissing.length > 0) {
+  check(
+    'robotsMissing',
+    `Balise meta robots absente sur ${robotsMissing.length} page(s) indexable(s) : ${limitList(
+      robotsMissing
+    )} — le défaut de Google retombe sur max-image-preview:standard (petites vignettes).`
+  );
+}
+if (robotsNoLargePreview.size > 0) {
+  check(
+    'robotsImagePreview',
+    `max-image-preview:large absent sur ${robotsNoLargePreview.size} page(s) indexable(s) : ${limitList(
+      [...robotsNoLargePreview].map(([route, value]) => `${route} (${value})`)
+    )}.`
+  );
 }
 
 const byCanonical = new Map();
