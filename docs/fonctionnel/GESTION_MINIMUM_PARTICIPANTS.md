@@ -65,7 +65,7 @@ Points importants :
 
 `*/30 * * * *` (toutes les 30 minutes) est le compromis retenu.
 
-Mesures réelles ([docs/couts-infra.md](../couts-infra.md))) : un tick de
+Mesures réelles ([docs/couts-infra.md](../couts-infra.md)) : un tick de
 fonction planifiée coûte **~7 vCPU-s** (démarrage à froid + fenêtre de
 scale-down), pour un palier gratuit de **180 000 vCPU-s/mois** et une
 consommation actuelle d'environ 44 000 (24 %).
