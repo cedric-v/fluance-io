@@ -49,3 +49,6 @@ scripts/logs/
 # Clés VAPID (notifications push) — ne jamais committer
 functions/.vapid-keys.json
 .vapid-keys.json
+
+# Audit SEO (rapport de travail, généré par claude-seo)
+fluance.io-audit/
