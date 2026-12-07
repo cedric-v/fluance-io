@@ -229,10 +229,11 @@ export default function (eleventyConfig) {
     const organizationSchema = {
       "@context": "https://schema.org",
       "@type": "Organization",
+      "@id": `${baseUrl}/#organization`,
       "name": "Fluance",
       "legalName": "Instants Zen Sàrl",
       "url": baseUrl,
-      "logo": `${baseUrl}/assets/img/fond-cedric.jpg`,
+      "logo": `${baseUrl}/assets/img/logo.png`,
       "foundingDate": "2020",
       "address": {
         "@type": "PostalAddress",
@@ -243,7 +244,7 @@ export default function (eleventyConfig) {
       },
       "contactPoint": {
         "@type": "ContactPoint",
-        "telephone": "+33972133388",
+        "telephone": "+41766738311",
         "contactType": "customer service",
         "availableLanguage": ["French", "English"]
       },
@@ -270,6 +271,7 @@ export default function (eleventyConfig) {
       "@type": "WebSite",
       "name": "Fluance",
       "url": baseUrl,
+      "publisher": { "@id": `${baseUrl}/#organization` },
       "inLanguage": pageLocale === 'fr' ? 'fr-FR' : 'en-US',
       "alternateName": pageLocale === 'fr' ? 'Fluance - Mouvement, souffle et jeu' : 'Fluance - Movement, breath and play'
     };
@@ -281,10 +283,7 @@ export default function (eleventyConfig) {
       "@id": "https://cedricv.com/#person",
       "name": "Cédric Vonlanthen",
       "jobTitle": pageLocale === 'fr' ? "Fondateur et facilitateur Fluance" : "Founder and Fluance facilitator",
-      "worksFor": {
-        "@type": "Organization",
-        "name": "Fluance"
-      },
+      "worksFor": { "@id": `${baseUrl}/#organization` },
       "url": "https://cedricv.com",
       "sameAs": [
         "https://cedricv.com",
@@ -323,10 +322,7 @@ export default function (eleventyConfig) {
         "@context": "https://schema.org",
         "@type": "Service",
         "serviceType": pageLocale === 'fr' ? "Bien-être et développement personnel" : "Wellness and personal development",
-        "provider": {
-          "@type": "Organization",
-          "name": "Fluance"
-        },
+        "provider": { "@id": `${baseUrl}/#organization` },
         "areaServed": {
           "@type": "Country",
           "name": "Switzerland"
@@ -338,6 +334,8 @@ export default function (eleventyConfig) {
           {
             "@type": "Offer",
             "name": pageLocale === 'fr' ? "Cours en ligne" : "Online courses",
+            "price": "19.00",
+            "priceCurrency": "CHF",
             "url": `${baseUrl}${pageLocale === 'fr' ? '/cours-en-ligne/21-jours-mouvement/' : '/en/cours-en-ligne/21-jours-mouvement/'}`
           },
           {
@@ -360,12 +358,7 @@ export default function (eleventyConfig) {
         "description": pageData.description || (pageLocale === 'fr'
           ? "Cours de bien-être basé sur le mouvement, le souffle et le jeu"
           : "Wellness course based on movement, breath and play"),
-        "provider": {
-          "@type": "Organization",
-          "name": "Fluance",
-          "url": baseUrl,
-          "sameAs": baseUrl
-        },
+        "provider": { "@id": `${baseUrl}/#organization` },
         // `courseMode` appartient à CourseInstance, pas à Course (schema.org).
         "hasCourseInstance": {
           "@type": "CourseInstance",
@@ -393,7 +386,6 @@ export default function (eleventyConfig) {
           "priceCurrency": "CHF",
           "availability": "https://schema.org/InStock",
           "url": pageUrl,
-          "priceValidUntil": "2026-12-31"
         };
 
         const videoSchema = {
@@ -416,7 +408,7 @@ export default function (eleventyConfig) {
             "name": "Fluance",
             "logo": {
               "@type": "ImageObject",
-              "url": `${baseUrl}/assets/img/fond-cedric.jpg`
+              "url": `${baseUrl}/assets/img/logo.png`
             }
           }
         };
@@ -440,7 +432,6 @@ export default function (eleventyConfig) {
             "priceCurrency": "CHF",
             "availability": "https://schema.org/InStock",
             "url": pageUrl,
-            "priceValidUntil": "2026-12-31",
             // `billingIncrement` n'existe pas sur Offer (schema.org) : la
             // périodicité se décrit dans un `UnitPriceSpecification`.
             "priceSpecification": {
@@ -457,7 +448,6 @@ export default function (eleventyConfig) {
             "priceCurrency": "CHF",
             "availability": "https://schema.org/InStock",
             "url": pageUrl,
-            "priceValidUntil": "2026-12-31",
             "priceSpecification": {
               "@type": "UnitPriceSpecification",
               "price": "119.00",
@@ -475,15 +465,18 @@ export default function (eleventyConfig) {
       const localBusinessSchema = {
         "@context": "https://schema.org",
         "@type": "LocalBusiness",
+        "@id": `${baseUrl}/#local-venue`,
+        "parentOrganization": { "@id": `${baseUrl}/#organization` },
         "name": "Fluance - Cours en présentiel",
         "description": pageLocale === 'fr'
           ? "Cours de bien-être en présentiel à Fribourg, Suisse"
           : "In-person wellness classes in Fribourg, Switzerland",
         "address": {
           "@type": "PostalAddress",
-          "addressLocality": "Fribourg",
+          "streetAddress": "Rte de Chantemerle 58d",
+          "addressLocality": "Granges-Paccot",
           "addressRegion": "FR",
-          "postalCode": "1700",
+          "postalCode": "1763",
           "addressCountry": "CH"
         },
         "geo": {
@@ -492,7 +485,7 @@ export default function (eleventyConfig) {
           "longitude": "7.1619"
         },
         "url": pageUrl,
-        "telephone": "+33972133388",
+        "telephone": "+41766738311",
         "priceRange": "CHF 25 - CHF 340"
       };
       schemas.push(localBusinessSchema);
@@ -520,7 +513,7 @@ export default function (eleventyConfig) {
           "longitude": "7.1619"
         },
         "url": pageUrl,
-        "telephone": "+33972133388",
+        "telephone": "+41766738311",
         "priceRange": "CHF 0 - CHF 340",
         "potentialAction": {
           "@type": "ReserveAction",
