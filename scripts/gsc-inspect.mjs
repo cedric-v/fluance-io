@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// >>> seo-guard:vendor v1.0.0 sha256:d2f88d9efa3a
+// >>> seo-guard:vendor v1.1.1 sha256:68e88afc6097
 // Source de vérité : tools/seo-guard/gsc-inspect.mjs — cette copie est générée.
 // Ne pas éditer ici : corriger l'amont puis resynchroniser (`npm run sync`).
 // <<< seo-guard:vendor
@@ -93,7 +93,10 @@ async function inspect(accessToken, inspectionUrl) {
   if (!response.ok) {
     throw new Error(payload.error?.message || `HTTP ${response.status}`);
   }
-  return payload.indexStatusResult;
+  // L'API renvoie { inspectionResult: { indexStatusResult: { … } } }.
+  // Le repli sur {} évite un crash si Google ne fournit pas encore de statut
+  // (URL inconnue de l'index → verdict NEUTRAL).
+  return payload.inspectionResult?.indexStatusResult ?? {};
 }
 
 const credentials = getCredentials();
