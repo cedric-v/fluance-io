@@ -191,4 +191,4 @@ Vous devrez gérer la conversion de devise et proposer les deux options (CHF ou 
 - [Stripe Subscriptions](https://stripe.com/docs/billing/subscriptions/overview)
 - [Stripe Payment Methods for Subscriptions](https://stripe.com/docs/billing/subscriptions/payment-methods)
 - [Stripe SEPA Direct Debit](https://stripe.com/docs/payments/sepa-debit)
-- [Documentation Analyse SEPA/TWINT](./ANALYSE_SEPA_TWINT_ABONNEMENTS.md)
+- [Documentation Analyse SEPA/TWINT](../analyses/ANALYSE_SEPA_TWINT_ABONNEMENTS.md)
