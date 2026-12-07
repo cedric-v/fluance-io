@@ -443,7 +443,7 @@ The project includes automated quality checks to ensure the site works correctly
 
 #### Optional validation reports
 
-The project also includes optional quality checks using **Google Lighthouse** and **W3C HTML Validator**. These reports are **not generated automatically** and can be triggered manually when needed (see [GENERER_RAPPORTS_VALIDATION.md](GENERER_RAPPORTS_VALIDATION.md) for instructions).
+The project also includes optional quality checks using **Google Lighthouse** and **W3C HTML Validator**. These reports are **not generated automatically** and can be triggered manually when needed (see [GENERER_RAPPORTS_VALIDATION.md](docs/configuration/GENERER_RAPPORTS_VALIDATION.md) for instructions).
 
 #### Generating validation reports
 
@@ -455,7 +455,7 @@ Validation reports are **not generated automatically** by default. To generate t
 4. **Check the box** "Exécuter les rapports Lighthouse et W3C"
 5. Click **"Run workflow"**
 
-See [GENERER_RAPPORTS_VALIDATION.md](GENERER_RAPPORTS_VALIDATION.md) for detailed instructions.
+See [GENERER_RAPPORTS_VALIDATION.md](docs/configuration/GENERER_RAPPORTS_VALIDATION.md) for detailed instructions.
 
 #### Accessing the reports
 

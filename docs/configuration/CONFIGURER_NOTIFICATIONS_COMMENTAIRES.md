@@ -102,5 +102,5 @@ Cette erreur signifie que le secret n'est pas configuré. Configurez-le avec la 
 
 ## 📚 Voir aussi
 
-- [Configuration des variables d'environnement](./CONFIGURATION_VARIABLES_ENV.md)
-- [Migration vers les secrets Firebase](./MIGRATION_SECRETS_FIREBASE.md)
+- [Configuration des variables d'environnement](CONFIGURATION_VARIABLES_ENV.md)
+- [Migration vers les secrets Firebase](../migration/MIGRATION_SECRETS_FIREBASE.md)
