@@ -25,9 +25,9 @@ async function initFirebase() {
       // Essayer plusieurs chemins possibles pour le service account
       const possiblePaths = [
         process.env.GOOGLE_APPLICATION_CREDENTIALS,
-        path.join(__dirname, 'new-project-service-account.json'),
-        path.join(__dirname, 'fluance-protected-content-service-account.json'),
-        path.join(__dirname, 'functions', 'serviceAccountKey.json'),
+        path.join(require('path').resolve(__dirname, '..', '..'), 'new-project-service-account.json'),
+        path.join(require('path').resolve(__dirname, '..', '..'), 'fluance-protected-content-service-account.json'),
+        path.join(require('path').resolve(__dirname, '..', '..'), 'functions', 'serviceAccountKey.json'),
       ].filter(Boolean);
 
       let serviceAccountPath = null;
