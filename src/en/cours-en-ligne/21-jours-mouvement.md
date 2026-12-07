@@ -53,7 +53,7 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
         I briefly present this gentle, brief and accessible approach to release your body from tension and calm your mind, in this video:
       </p>
       <div class="aspect-video w-full max-w-3xl mx-auto rounded-lg overflow-hidden">
-        <div style="position:relative;padding-top:56.25%;"><iframe src="https://iframe.mediadelivery.net/embed/479894/86766f4f-3e65-4816-8946-ed75b39b4c96?autoplay=false&loop=false&muted=false&preload=true&responsive=true" loading="lazy" style="border:0;position:absolute;top:0;height:100%;width:100%;" allow="accelerometer;gyroscope;autoplay;encrypted-media;picture-in-picture;" allowfullscreen="true"></iframe></div>
+        <div style="position:relative;padding-top:56.25%;"><iframe src="https://iframe.mediadelivery.net/embed/479894/86766f4f-3e65-4816-8946-ed75b39b4c96?autoplay=false&loop=false&muted=false&preload=false&responsive=true" loading="lazy" style="border:0;position:absolute;top:0;height:100%;width:100%;" allow="accelerometer;gyroscope;autoplay;encrypted-media;picture-in-picture;" allowfullscreen="true"></iframe></div>
       </div>
       <p class="text-sm text-[#3E3A35]/60 italic text-center">
         N.B. No need to be flexible, motivated or athletic: here, your body guides you, not a method to follow at all costs.

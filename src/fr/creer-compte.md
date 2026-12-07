@@ -1,5 +1,6 @@
 ---
 layout: base.njk
+translationAvailable: false
 title: Créer mon compte
 description: Créez gratuitement votre compte Fluance en quelques clics pour sécuriser vos actions et accéder immédiatement à votre contenu en ligne protégé et personnalisé.
 locale: fr

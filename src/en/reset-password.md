@@ -1,5 +1,6 @@
 ---
 layout: base.njk
+translationAvailable: false
 title: Reset Password
 description: Reset your password to access your protected Fluance content
 locale: en
