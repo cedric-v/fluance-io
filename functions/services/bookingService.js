@@ -12,6 +12,7 @@
 
 const {googleService} = require('./googleService');
 const {ensureStripePrice} = require('./stripePrices');
+const {getInvoiceClientSecret} = require('./stripeCompat');
 const crypto = require('crypto');
 
 /**
@@ -455,7 +456,7 @@ async function processBooking(db, stripe, courseId, userData, paymentMethod, pri
             payment_settings: {
               payment_method_types: paymentMethodTypes,
             },
-            expand: ['latest_invoice.payment_intent'],
+            expand: ['latest_invoice.confirmation_secret'],
             metadata: {
               bookingId: bookingId,
               courseId: courseId,
@@ -467,7 +468,8 @@ async function processBooking(db, stripe, courseId, userData, paymentMethod, pri
 
           // Ajouter le coupon si disponible
           if (couponId) {
-            subscriptionData.coupon = couponId;
+            // `coupon` n'existe plus sur Subscriptions : utiliser `discounts`.
+            subscriptionData.discounts = [{coupon: couponId}];
           }
 
           const subscription = await stripe.subscriptions.create(subscriptionData);
@@ -475,15 +477,18 @@ async function processBooking(db, stripe, courseId, userData, paymentMethod, pri
           // Stocker les informations de la subscription
           bookingData.stripeSubscriptionId = subscription.id;
           bookingData.stripeCustomerId = customer.id;
-          bookingData.stripeClientSecret = subscription.latest_invoice.payment_intent?.client_secret;
-          bookingData.stripePaymentIntentId = subscription.latest_invoice.payment_intent?.id;
+          const invoicePayment = getInvoiceClientSecret(subscription.latest_invoice);
+          bookingData.stripeClientSecret = invoicePayment.clientSecret;
+          bookingData.stripePaymentIntentId = invoicePayment.paymentIntentId;
           bookingData.isSubscription = true;
         } else {
           // 8b. Autres options (single, flow_pass) : Créer un PaymentIntent (paiement unique)
           const paymentIntentData = {
             amount: amount,
             currency: 'chf',
-            payment_method_types: ['card', 'twint'], // TWINT OK pour paiements uniques
+            // `payment_method_types` n'existe plus sur PaymentIntent (API 2026) : les moyens
+            // de paiement (carte, TWINT…) sont gérés dans le Dashboard Stripe.
+            automatic_payment_methods: {enabled: true},
             metadata: {
               // Marqueur utilisé par webhookStripe pour filtrer les événements
               // provenant de Fluance (réservations, achats de pass).
@@ -503,19 +508,8 @@ async function processBooking(db, stripe, courseId, userData, paymentMethod, pri
             },
           };
 
-          // Ajouter SEPA si c'est la méthode choisie (pour paiements uniques)
-          if (paymentMethod === PAYMENT_METHODS.SEPA) {
-            paymentIntentData.payment_method_types = ['sepa_debit'];
-            paymentIntentData.mandate_data = {
-              customer_acceptance: {
-                type: 'online',
-                online: {
-                  ip_address: userData.ipAddress || '0.0.0.0',
-                  user_agent: userData.userAgent || 'Unknown',
-                },
-              },
-            };
-          }
+          // SEPA : le moyen de paiement n'est plus forcé côté serveur (`payment_method_types` retiré
+          // de l'API) ; il est proposé par le Payment Element s'il est activé dans le Dashboard.
 
           const paymentIntent = await stripe.paymentIntents.create(paymentIntentData);
 

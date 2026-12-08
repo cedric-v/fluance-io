@@ -52,3 +52,20 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST -H 'Content-Type: application/j
 
 Voir aussi la bonne pratique transverse dans `cedric-foundation` :
 « Supprimer du code serveur sans casser le front — garde-fou des fonctions appelées ».
+
+## Suite : compatibilité Stripe API 2026-11-18 (SDK v23)
+
+Le compte Stripe et le SDK sont en `2026-11-18.endive`. Champs retirés et remplacements utilisés
+(helpers dans `functions/services/stripeCompat.js`, test `stripeCompat.test.js`) :
+
+| Ancien | Nouveau |
+|---|---|
+| `payment_method_types` (Checkout Session, PaymentIntent) | `allowed_payment_method_types` (Checkout) ; `automatic_payment_methods` (PaymentIntent, moyens gérés dans le Dashboard) |
+| `invoice.subscription` | `invoice.parent.subscription_details.subscription` |
+| `invoice.payment_intent` | `invoice.payments[]` (absent des webhooks par défaut) |
+| `subscription.current_period_end` | `subscription.items.data[].current_period_end` |
+| `latest_invoice.payment_intent` | `latest_invoice.confirmation_secret.client_secret` |
+| `subscriptions.create({coupon})` | `discounts: [{coupon}]` |
+| `paymentIntent.charges` | `paymentIntent.latest_charge` |
+
+Avant d'ajouter un appel Stripe : lire le CHANGELOG du SDK (`node_modules/stripe/CHANGELOG.md`, entrées ⚠️).
