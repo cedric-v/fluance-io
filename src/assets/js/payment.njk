@@ -140,6 +140,12 @@ async function redirectToStripeCheckout(product, variant = null, locale = 'fr', 
       data.variant = variant;
     }
 
+    // Origine de la visite (UTM mémorisées par base.njk) : rattache l'achat à sa campagne
+    try {
+      const attribution = JSON.parse(sessionStorage.getItem('fluance_attribution') || 'null');
+      if (attribution) data.attribution = attribution;
+    } catch (e) { /* ignoré */ }
+
     // Appeler la fonction Firebase
     const result = await createStripeCheckoutSession(data);
 

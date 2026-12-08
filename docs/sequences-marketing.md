@@ -235,8 +235,54 @@ reportés au lendemain dans la fenêtre de rattrapage (compteur `deferredByCap` 
 - DOI optionnel aussi sur les blogs (livrer la ressource avant confirmation) : à arbitrer, le DOI y protège
   contre les inscriptions frauduleuses sur des formulaires tiers.
 
-## Pistes : défi 21 jours pour les abonnés Illimité
+## Défi 21 jours pour les abonnés Illimité : décision actuelle et évolution possible
 
-Le défi n'est pas vendu à un abonné (déjà inclus). Piste non implémentée : un email d'**activation** « votre
-abonnement inclut le défi, démarrez-le avec le cadre quotidien », sans prix ni achat, pour relancer l'engagement
-des abonnés. À mesurer (taux de démarrage du défi, rétention à 60 jours) avant de généraliser.
+**Décision (2026-12) : défi sans cadre.** Les abonnés Illimité accèdent aux pratiques du défi une par une
+(« Ma pratique »), sans le cadre quotidien. Le défi n'est pas vendu à un abonné et aucun email d'activation
+n'est envoyé.
+
+**Pourquoi pas d'email d'activation aujourd'hui.** Le cadre du défi (un contenu et un email par jour, décompte
+qui démarre au premier accès) n'existe que pour les utilisateurs qui possèdent le **produit `21jours`**
+(`products[].name === '21jours'`, `started: false`). Un abonné `complet` ne l'a pas : un email « démarrez votre défi
+inclus » n'aurait rien à lancer.
+
+**Évolution possible (non implémentée).**
+1. **Bouton de réclamation** : un callable authentifié `claimIncludedChallenge` qui, pour un abonné `complet`
+   actif, ajoute `{name: '21jours', startDate: null, started: false, source: 'included_in_complet'}` à ses
+   produits (sans paiement), puis renvoie vers `/membre/`. Les emails quotidiens existants se déclenchent alors.
+2. **Neutraliser les emails de fin de parcours** (`${userId}_21jours_to_complet_day_N`, J+1/4/8) pour les
+   utilisateurs déjà abonnés `complet` : ils leur proposeraient un abonnement qu'ils ont déjà.
+3. **Email d'activation** (un seul, ~1 mois après l'abonnement, uniquement aux abonnés n'ayant jamais ouvert le
+   défi) pointant vers le bouton de réclamation.
+4. **Mesurer** avant de généraliser : taux de démarrage du défi par les abonnés et rétention à 60 jours (voir
+   l'entonnoir ci-dessous).
+
+## Suivi de l'entonnoir (digest mensuel)
+
+Le digest mensuel (`sendBlogLeadsMonthlyDigest`, le 1er du mois à 08:00, aucune tâche planifiée en plus) contient
+une section **« Entonnoir marketing (30 derniers jours) »** :
+
+1. **Étapes de conversion** : inscriptions → adresse confirmée (% de l'étape précédente) → emails de séquence
+   envoyés → achats issus d'un email (% des confirmations) → achats au total.
+2. **Par source d'inscription** : 2 pratiques, 5 jours, compte gratuit, blogs (inscriptions, confirmées, taux).
+3. **Emails envoyés** par séquence / étape et offres clients.
+4. **Achats** par campagne → produit (montant en CHF), avec « (direct / sans campagne) » pour le reste.
+
+**Données.**
+- `newsletterConfirmations` (inscriptions, confirmées), `contentEmailsSent` (envois) : déjà existantes.
+- `funnel_purchases` : un document par achat en ligne, écrit par le webhook Stripe (`checkout.session.completed`,
+  idempotent sur l'id de session, rétention 400 jours). Les réservations de cours et pass n'y figurent pas.
+- **Attribution** : `base.njk` mémorise les paramètres `utm_*` de la visite (`sessionStorage`, durée de la session) ;
+  `payment.js` les envoie à `createStripeCheckoutSession`, qui les valide (`sanitizeAttribution`) puis les inscrit
+  dans les métadonnées Stripe de la session, de l'abonnement et du paiement. C'est un modèle « dernière campagne
+  de la session » : un achat fait plus tard, sans repasser par un lien UTM, apparaît comme « direct ».
+- Coût : lectures Firestore bornées à la fenêtre de 30 jours, une fois par mois.
+
+**Lecture prudente.** Avec un faible volume, les pourcentages bougent beaucoup d'un mois à l'autre : regarder les
+tendances sur plusieurs mois. Les achats d'avant le déploiement n'ont pas d'attribution.
+
+**Évolution possible (non implémentée) : tableau de bord visuel.** Si le volume le justifie : exporter les mêmes
+agrégats (`buildFunnel`) vers une collection `funnel_snapshots` mensuelle et les afficher dans un tableau de bord
+(graphiques par étape et par séquence, évolution mensuelle), ou lier les paramètres UTM à GA4 / Looker Studio
+(événement `purchase` avec `campaign`). Le code d'agrégation (`functions/services/funnelReport.js`) est
+indépendant de l'affichage et réutilisable.
