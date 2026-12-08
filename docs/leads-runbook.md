@@ -145,7 +145,7 @@ suivant repart de zero). Compteur des OOM sur 30 jours avant correction:
 |---|---|---|
 | `sendBlogLeadOpsAlerts` | ~46 | toutes les 30 min (quasi 100 % des runs) |
 | `syncPlanning` | ~23 | horaire |
-| `sendCartAbandonmentEmails` | ~12 | toutes les 2 h |
+| `sendCartAbandonmentEmails` | ~4 | toutes les 6 h |
 | `sendNewContentEmails` | 1 | quotidienne |
 | les 10 autres planifiees | ~1 chacune | quotidienne |
 

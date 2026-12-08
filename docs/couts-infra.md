@@ -58,9 +58,10 @@ par mois, soit 24 % du palier, marge x4):
 |---|---|---|---|---|
 | `syncPlanning` | 30 min | 1 h | -14 700 | sync calendrier 1 h au lieu de 30 min (cours planifies des semaines a l'avance) |
 | `sendCartAbandonmentEmails` | 1 h | 2 h | -7 700 | relance 1 dans [2 h, 4 h[, relance 2 dans [20 h, 22 h[ (toujours avant expiration de la session Stripe a 24 h) |
+| `sendCartAbandonmentEmails` (2026-12) | 2 h | 6 h | -5 000 | relance 1 dans [2 h, 8 h[, relance 2 (seuil passe de 20 h a 12 h) dans [12 h, 18 h[, avant l'expiration Stripe a 24 h ; reservations impayees expirees a 48 h (+0 a 6 h) |
 | `sendBlogLeadOpsAlerts` | 15 min | 30 min | -10 300 | fenetre de detection passee de 15 a 30 min (le rapport quotidien de 08:00 reste le filet de securite sur 24 h) |
 
-Note: pour `sendCartAbandonmentEmails`, une cadence de 4 h aurait ete plus
+Note: pour `sendCartAbandonmentEmails`, une cadence de 6 h exige un seuil de relance 2 inferieur a 24 h - 6 h = 18 h (12 h retenu, voir `services/cartAbandonment.js` et son test, qui echoue si cadence et seuils deviennent incompatibles). Historique : une cadence de 4 h aurait ete plus
 economique (-11 600) mais aurait pousse la relance 2 dans [20 h, 24 h[, c'est-a-dire
 a la limite de l'expiration de la session Stripe: le gain ne valait pas le
 risque de perdre une relance.
