@@ -242,9 +242,16 @@ Transactionnel contact:
 - Reply-To: l'adresse du visiteur (repondre au mail renvoie au visiteur)
 - To interne: `support@fluance.io`
 
+## Sequences apres opt-in
+
+Une fois le DOI confirme, un lead blog entre dans la sequence `blog` (bienvenue + lien 5 jours en un clic,
+puis 21 jours, Fluance Illimite). Details, calendrier et politique de confirmation :
+`docs/sequences-marketing.md`.
+
 ## Invariants a ne pas casser
 
-- tous les opt-ins passent par double opt-in
+- les opt-ins des blogs passent par double opt-in (obligatoire) ; sur fluance.io (2 pratiques, 5 jours) le
+  double opt-in est **optionnel à paliers** (voir `sequences-marketing.md`)
 - tous les contacts blogs vont vers `support@fluance.io`
 - une seule liste Mailjet est utilisee
 - la segmentation se fait par proprietes, pas par multiplication de listes

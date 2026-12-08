@@ -10,7 +10,9 @@ Ce systeme gere:
 
 ## Non negotiable rules
 
-- all opt-ins must go through double opt-in
+- blog opt-ins must go through double opt-in; direct fluance.io opt-ins (2 pratiques, 5 jours) use an
+  optional, tiered double opt-in (first 3 sequence emails before confirmation, the rest needs it) —
+  see `docs/sequences-marketing.md`
 - contact forms must never subscribe users to the marketing list
 - the marketing list is unique in Mailjet
 - segmentation is property-based
@@ -27,6 +29,12 @@ Ce systeme gere:
 Alias still accepted:
 
 - `devperso.org`
+
+## Marketing sequences
+
+Post-opt-in sequences, offers loop and DOI tiers live in `functions/services/marketingSequences.js`
+(content in `marketingContent.js`). Never list Mailjet contacts without `Limit`/`Offset`: use
+`listAllMailjetContacts` (Mailjet returns only 10 contacts by default).
 
 ## Email sender policy
 
