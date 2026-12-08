@@ -12415,7 +12415,7 @@ exports.sendCartAbandonmentEmails = onSchedule(
       // session Stripe a 24 h.
       schedule: 'every 2 hours',
       timeZone: 'Europe/Zurich',
-      secrets: ['MAILJET_API_KEY', 'MAILJET_API_SECRET', 'ADMIN_EMAIL'],
+      secrets: ['MAILJET_API_KEY', 'MAILJET_API_SECRET', 'ADMIN_EMAIL', 'STRIPE_SECRET_KEY'],
       region: 'europe-west1',
     },
     async (_event) => {
@@ -12431,6 +12431,7 @@ exports.sendCartAbandonmentEmails = onSchedule(
 
         let emailsSent = 0;
         let errors = 0;
+        let expiredBookings = 0;
 
         // 1. Réservations en attente (pending) créées il y a plus d'1 heure mais moins de 48h
         const pendingBookings = await db.collection('bookings')
@@ -12442,6 +12443,32 @@ exports.sendCartAbandonmentEmails = onSchedule(
           const createdAt = booking.createdAt?.toDate ?
           booking.createdAt.toDate() :
           new Date(booking.createdAt);
+
+          // Réservation jamais payée depuis plus de 48 h : on la libère (annulée, PaymentIntent
+          // annulé) pour que la personne puisse réserver à nouveau.
+          if (bookingService.isStalePendingBooking(booking, now)) {
+            try {
+              if (booking.stripePaymentIntentId && process.env.STRIPE_SECRET_KEY) {
+                try {
+                  await require('stripe')(process.env.STRIPE_SECRET_KEY)
+                      .paymentIntents.cancel(booking.stripePaymentIntentId);
+                } catch (stripeError) {
+                  console.warn(`Cannot cancel PaymentIntent ${booking.stripePaymentIntentId}: ${stripeError.message}`);
+                }
+              }
+              await doc.ref.update({
+                status: bookingService.BOOKING_STATUS.CANCELLED,
+                cancelledReason: 'payment_expired',
+                cancelledAt: FieldValue.serverTimestamp(),
+                updatedAt: FieldValue.serverTimestamp(),
+              });
+              expiredBookings++;
+            } catch (expireError) {
+              console.error(`Error expiring pending booking ${doc.id}:`, expireError.message);
+              errors++;
+            }
+            continue;
+          }
 
           // Vérifier que c'est entre 1h et 48h
           const hoursSinceCreation = (now - createdAt) / (1000 * 60 * 60);
@@ -12603,7 +12630,8 @@ exports.sendCartAbandonmentEmails = onSchedule(
           }
         }
 
-        console.log(`✅ Cart abandonment check completed: ${emailsSent} email(s) sent, ${errors} error(s)`);
+        console.log(`✅ Cart abandonment check completed: ${emailsSent} email(s) sent, ` +
+          `${expiredBookings} booking(s) expired, ${errors} error(s)`);
         return {success: true, emailsSent, errors};
       } catch (error) {
         console.error('❌ Error in sendCartAbandonmentEmails:', error);
