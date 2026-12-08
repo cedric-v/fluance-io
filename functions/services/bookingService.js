@@ -217,6 +217,23 @@ function calculatePriceWithDiscount(originalAmount, pricingOption, partnerCode =
   };
 }
 
+/** Âge (heures) au-delà duquel une réservation jamais payée expire (après les relances 1 h / 20 h). */
+const PENDING_EXPIRY_HOURS = 48;
+
+/**
+ * Une réservation `pending` (paiement jamais finalisé) est périmée au-delà de PENDING_EXPIRY_HOURS.
+ * @param {Object} booking
+ * @param {Date} [now]
+ * @param {number} [maxHours]
+ * @returns {boolean}
+ */
+function isStalePendingBooking(booking, now = new Date(), maxHours = PENDING_EXPIRY_HOURS) {
+  if (!booking || booking.status !== BOOKING_STATUS.PENDING || !booking.createdAt) return false;
+  const createdAt = booking.createdAt.toDate ? booking.createdAt.toDate() : new Date(booking.createdAt);
+  if (Number.isNaN(createdAt.getTime())) return false;
+  return (now - createdAt) / (1000 * 60 * 60) > maxHours;
+}
+
 /** États d'un PaymentIntent où le client peut encore payer. */
 const RESUMABLE_PAYMENT_STATUSES = ['requires_payment_method', 'requires_confirmation', 'requires_action'];
 
@@ -1358,6 +1375,8 @@ module.exports = {
   getCourseAvailability,
   processBooking,
   findResumablePayment,
+  isStalePendingBooking,
+  PENDING_EXPIRY_HOURS,
   confirmBookingPayment,
   cancelBooking,
   notifyFirstInWaitlist,
