@@ -54,6 +54,11 @@ const {listAllMailjetContacts} = require('./services/mailjetContacts');
 const {ensureStripePrice} = require('./services/stripePrices');
 const {nextRdvClarteDate, buildRdvClarteIcs, TIMEZONE} = require('./services/rdvClarte');
 const freeAccountLogic = require('./services/freeAccount');
+const {
+  getInvoiceSubscriptionId,
+  getInvoicePaymentIntentId,
+  getSubscriptionPeriodEnd,
+} = require('./services/stripeCompat');
 // Rendu des templates HTML d'emails (functions/emails/*.html)
 const {loadEmailTemplate} = require('./services/emailTemplates');
 
@@ -2195,7 +2200,7 @@ async function createTokenForMultipleProductsAndSendEmail(
 async function handlePaymentFailure(invoice, subscription, customerEmail, apiKey, apiSecret) {
   try {
     const emailLower = customerEmail.toLowerCase().trim();
-    const subscriptionId = invoice.subscription;
+    const subscriptionId = getInvoiceSubscriptionId(invoice);
     const invoiceId = invoice.id;
     const amount = invoice.amount_due / 100; // Convertir de centimes
     const currency = invoice.currency.toUpperCase();
@@ -3592,7 +3597,7 @@ Session: ${session.id}
       // annulation automatique des échéances limitées (focus-sos 3x, site-vitrine 5x)
       if (event.type === 'invoice.paid') {
         const invoice = event.data.object;
-        const subscriptionId = invoice.subscription;
+        const subscriptionId = getInvoiceSubscriptionId(invoice);
 
         if (subscriptionId) {
           // Récupérer la subscription Stripe pour lire les métadonnées
@@ -3656,7 +3661,7 @@ Session: ${session.id}
       // Gérer les événements de renouvellement d'abonnement (Pass Semestriel)
       if (event.type === 'invoice.paid' && passService) {
         const invoice = event.data.object;
-        const subscriptionId = invoice.subscription;
+        const subscriptionId = getInvoiceSubscriptionId(invoice);
         const customerEmail = invoice.customer_email;
 
         if (subscriptionId && customerEmail) {
@@ -3702,7 +3707,7 @@ Session: ${session.id}
 
               const pass = await passService.createUserPass(db, customerEmail, 'semester_pass', {
                 stripeSubscriptionId: subscriptionId,
-                stripePaymentIntentId: invoice.payment_intent,
+                stripePaymentIntentId: getInvoicePaymentIntentId(invoice),
                 firstName: firstName,
                 lastName: lastName,
                 phone: phone,
@@ -4044,7 +4049,7 @@ Session: ${session.id}
         }
 
         // Récupérer les métadonnées de la subscription si disponible
-        const subscriptionId = invoice.subscription;
+        const subscriptionId = getInvoiceSubscriptionId(invoice);
         if (subscriptionId) {
           try {
           // Récupérer la subscription depuis Stripe pour avoir les métadonnées
@@ -4681,7 +4686,7 @@ exports.checkStripePaymentMetadata = onCall(
 
         // Récupérer le Payment Intent avec les charges et le customer
         const paymentIntent = await stripe.paymentIntents.retrieve(paymentIntentId, {
-          expand: ['charges.data.customer', 'customer'],
+          expand: ['latest_charge.customer', 'customer'],
         });
 
         const result = {
@@ -4708,8 +4713,11 @@ exports.checkStripePaymentMetadata = onCall(
         };
 
         // Récupérer les charges associées
-        if (paymentIntent.charges && paymentIntent.charges.data.length > 0) {
-          for (const charge of paymentIntent.charges.data) {
+        // `charges` a été remplacé par `latest_charge` (dernière charge uniquement).
+        const paymentCharges = paymentIntent.latest_charge && typeof paymentIntent.latest_charge === 'object' ?
+          [paymentIntent.latest_charge] : [];
+        if (paymentCharges.length > 0) {
+          for (const charge of paymentCharges) {
             const chargeData = {
               id: charge.id,
               status: charge.status,
@@ -6968,8 +6976,8 @@ exports.getSubscriptionStatus = onCall(
           live = {
             status: sub.status,
             cancelAtPeriodEnd: !!sub.cancel_at_period_end,
-            currentPeriodEnd: sub.current_period_end ?
-              new Date(sub.current_period_end * 1000).toISOString() : null,
+            currentPeriodEnd: getSubscriptionPeriodEnd(sub) ?
+              new Date(getSubscriptionPeriodEnd(sub) * 1000).toISOString() : null,
             paused: !!sub.pause_collection,
             resumesAt: sub.pause_collection && sub.pause_collection.resumes_at ?
               new Date(sub.pause_collection.resumes_at * 1000).toISOString() : null,
@@ -7084,8 +7092,8 @@ exports.manageSubscription = onCall(
       const subscription = {
         status: sub.status,
         cancelAtPeriodEnd: !!sub.cancel_at_period_end,
-        currentPeriodEnd: sub.current_period_end ?
-          new Date(sub.current_period_end * 1000).toISOString() : null,
+        currentPeriodEnd: getSubscriptionPeriodEnd(sub) ?
+          new Date(getSubscriptionPeriodEnd(sub) * 1000).toISOString() : null,
         paused: paused,
         resumesAt: sub.pause_collection && sub.pause_collection.resumes_at ?
           new Date(sub.pause_collection.resumes_at * 1000).toISOString() : null,
@@ -14152,7 +14160,7 @@ exports.bookCourse = onRequest(
         case 'invoice.paid': {
           // Gestion des abonnements (Pass Semestriel)
           const invoice = event.data.object;
-          const subscriptionId = invoice.subscription;
+          const subscriptionId = getInvoiceSubscriptionId(invoice);
           const customerEmail = invoice.customer_email;
 
           if (subscriptionId && passService) {
@@ -14168,7 +14176,7 @@ exports.bookCourse = onRequest(
               try {
                 const pass = await passService.createUserPass(db, customerEmail, 'semester_pass', {
                   stripeSubscriptionId: subscriptionId,
-                  stripePaymentIntentId: invoice.payment_intent,
+                  stripePaymentIntentId: getInvoicePaymentIntentId(invoice),
                   firstName: invoice.customer_name || '',
                 });
                 console.log(`✅ Semester Pass created: ${pass.passId}`);
