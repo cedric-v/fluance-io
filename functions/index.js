@@ -52,6 +52,7 @@ const {listAllMailjetContacts} = require('./services/mailjetContacts');
 
 // Import services nouveaux
 const {ensureStripePrice} = require('./services/stripePrices');
+const {nextRdvClarteDate, buildRdvClarteIcs, TIMEZONE} = require('./services/rdvClarte');
 const freeAccountLogic = require('./services/freeAccount');
 // Rendu des templates HTML d'emails (functions/emails/*.html)
 const {loadEmailTemplate} = require('./services/emailTemplates');
@@ -1158,6 +1159,82 @@ async function sendOnlineProductPurchaseNotificationAdmin(purchaseData, apiKey, 
 }
 
 /**
+ * RDV Clarté (cedricv.com) : notifie l'admin d'un nouvel achat, avec le .ics
+ * du prochain RDV pour bloquer l'agenda. Ne lève jamais d'erreur (le paiement
+ * ne doit pas échouer à cause d'un e-mail).
+ */
+async function sendRdvClartePurchaseNotificationAdmin(purchase, apiKey, apiSecret) {
+  try {
+    if (!apiKey || !apiSecret) {
+      console.warn('⚠️ Mailjet API keys not available, skipping RDV Clarté notification');
+      return;
+    }
+    const to = process.env.RDV_CLARTE_NOTIFY_EMAIL || ADMIN_EMAIL;
+    const start = nextRdvClarteDate(new Date());
+    if (!start) return;
+
+    const when = start.toLocaleString('fr-CH', {
+      timeZone: TIMEZONE, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric',
+      hour: '2-digit', minute: '2-digit',
+    });
+    const shortDate = start.toLocaleDateString('fr-CH', {timeZone: TIMEZONE, day: 'numeric', month: 'long'});
+    const formula = purchase.variant === 'abonnement' ?
+      'Accès complet (abonnement mensuel)' : 'Accès au prochain RDV uniquement';
+    const amountStr = purchase.amount ? `${purchase.amount.toFixed(2)} ${purchase.currency || 'CHF'}` : 'N/A';
+    const name = purchase.customerName || 'N/A';
+    const entities = {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'};
+    const safe = (v) => String(v || '').replace(/[&<>"]/g, (c) => entities[c]);
+
+    const html = `
+      <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
+        <h2 style="color: #0A6BCE; border-bottom: 2px solid #FFCE2D; padding-bottom: 10px;">
+          Nouveau participant au RDV Clarté
+        </h2>
+        <div style="background-color: #f8fafc; padding: 15px; border-radius: 5px; margin-top: 20px;">
+          <p style="margin: 5px 0;"><strong>Prochain RDV :</strong> ${safe(when)} (heure de Suisse)</p>
+          <p style="margin: 5px 0;"><strong>Nom :</strong> ${safe(name)}</p>
+          <p style="margin: 5px 0;"><strong>Email :</strong>
+            <a href="mailto:${safe(purchase.email)}">${safe(purchase.email)}</a></p>
+          ${purchase.phone ? `<p style="margin: 5px 0;"><strong>Téléphone :</strong> ${safe(purchase.phone)}</p>` : ''}
+          <p style="margin: 5px 0;"><strong>Formule :</strong> ${safe(formula)}</p>
+          <p style="margin: 5px 0;"><strong>Montant :</strong> ${safe(amountStr)}</p>
+          <p style="margin: 5px 0;"><strong>Stripe session :</strong> ${safe(purchase.stripeSessionId)}</p>
+        </div>
+        <p style="margin-top: 16px;">Le fichier .ics en pièce jointe bloque ce créneau dans votre agenda.</p>
+      </div>`;
+    const text = `Nouveau participant au RDV Clarté\n\nProchain RDV : ${when} (heure de Suisse)\n` +
+      `Nom : ${name}\nEmail : ${purchase.email}\nFormule : ${formula}\nMontant : ${amountStr}\n` +
+      `Stripe session : ${purchase.stripeSessionId}\n\nLe .ics joint bloque ce créneau.`;
+
+    const ics = buildRdvClarteIcs({
+      start,
+      uid: `rdv-clarte-${start.toISOString().slice(0, 10)}`,
+      attendeeName: purchase.customerName,
+      attendeeEmail: purchase.email,
+    });
+    await sendMailjetEmail(
+        to,
+        `RDV Clarté ${shortDate} : nouveau participant (${purchase.email})`,
+        html,
+        text,
+        apiKey,
+        apiSecret,
+        'support@actu.fluance.io',
+        'cedricv.com - RDV Clarté',
+        null,
+        [{
+          ContentType: 'text/calendar; charset=utf-8; method=PUBLISH',
+          Filename: 'rdv-clarte.ics',
+          Base64Content: Buffer.from(ics, 'utf8').toString('base64'),
+        }],
+    );
+    console.log(`✅ RDV Clarté notification sent to ${to} for ${purchase.email}`);
+  } catch (error) {
+    console.error('Error sending RDV Clarté notification:', error.message);
+  }
+}
+
+/**
  * Envoie une notification admin pour une inscription à la liste d'attente
  */
 async function sendWaitlistNotificationAdmin(waitlistData, course, apiKey, apiSecret) {
@@ -1590,7 +1667,7 @@ async function sendOptInNotification(email, name, sourceOptin, apiKey, apiSecret
   }
 }
 
-async function sendMailjetEmail(to, subject, htmlContent, textContent = null, apiKey, apiSecret, fromEmail = 'support@actu.fluance.io', fromName = 'Fluance', headers = null) {
+async function sendMailjetEmail(to, subject, htmlContent, textContent = null, apiKey, apiSecret, fromEmail = 'support@actu.fluance.io', fromName = 'Fluance', headers = null, attachments = null) {
   // Vérifier que les credentials Mailjet sont configurés
   if (!apiKey || !apiSecret) {
     throw new Error('Mailjet credentials not configured. Please set MAILJET_API_KEY and MAILJET_API_SECRET secrets using: firebase functions:secrets:set');
@@ -1615,6 +1692,8 @@ async function sendMailjetEmail(to, subject, htmlContent, textContent = null, ap
         HTMLPart: htmlContent,
         // En-têtes optionnels (ex. List-Unsubscribe pour les emails de rappel)
         ...(headers && Object.keys(headers).length ? {Headers: headers} : {}),
+        // Pièces jointes optionnelles : [{ContentType, Filename, Base64Content}]
+        ...(attachments && attachments.length ? {Attachments: attachments} : {}),
       },
     ],
   };
@@ -3002,6 +3081,30 @@ exports.webhookStripe = onRequest(
         // Le paiement est juste loggé et la redirection se fait via success_url
         if (product === 'rdv-clarte') {
           console.log(`Paiement RDV Clarté réussi - Email: ${customerEmail}, Session: ${session.id}`);
+          // Notification admin + .ics. Idempotent : Stripe peut rejouer le webhook,
+          // un document par session garantit un seul e-mail.
+          try {
+            await db.collection('rdvClarteNotifications').doc(session.id).create({
+              email: customerEmail.toLowerCase().trim(),
+              createdAt: FieldValue.serverTimestamp(),
+            });
+            await sendRdvClartePurchaseNotificationAdmin(
+                {
+                  email: customerEmail,
+                  customerName,
+                  phone: customerPhone || '',
+                  variant: session.metadata?.variant || (session.mode === 'subscription' ? 'abonnement' : 'unique'),
+                  amount: session.amount_total ? session.amount_total / 100 : 0,
+                  currency: (session.currency || 'chf').toUpperCase(),
+                  stripeSessionId: session.id,
+                },
+                process.env.MAILJET_API_KEY,
+                process.env.MAILJET_API_SECRET,
+            );
+          } catch (notifError) {
+            // ALREADY_EXISTS (code 6) = e-mail déjà envoyé pour cette session.
+            if (notifError.code !== 6) console.error('RDV Clarté notification error:', notifError.message);
+          }
           return res.status(200).json({
             received: true,
             product: 'rdv-clarte',
