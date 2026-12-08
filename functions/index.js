@@ -56,6 +56,7 @@ const {nextRdvClarteDate, buildRdvClarteIcs, TIMEZONE} = require('./services/rdv
 const freeAccountLogic = require('./services/freeAccount');
 const {isOnlineReminderDue} = require('./services/cartAbandonment');
 const funnelReport = require('./services/funnelReport');
+const campaigns = require('./services/campaigns');
 const {
   getInvoiceSubscriptionId,
   getInvoicePaymentIntentId,
@@ -9928,9 +9929,13 @@ exports.sendNewContentEmails = onSchedule(
         console.log('📧 Starting marketing sequences for prospects');
         let marketingEmailsSent = 0;
         const marketingEmailsSkipped = 0;
+        // Adresses déjà servies aujourd'hui (séquences, offres) : les campagnes les reprennent le lendemain.
+        const sentTodayEmails = new Set();
+        let prospectContacts = [];
+        let offerClients = [];
 
         try {
-          const prospectContacts = await listAllMailjetContacts({
+          prospectContacts = await listAllMailjetContacts({
             apiKey: mailjetApiKey,
             apiSecret: mailjetApiSecret,
           });
@@ -9939,7 +9944,7 @@ exports.sendNewContentEmails = onSchedule(
             contacts: prospectContacts,
             now,
             deps: buildMarketingEngineDeps(mailjetApiKey, mailjetApiSecret),
-            options: {dailyCap: marketingEngine.DEFAULT_DAILY_CAP},
+            options: {dailyCap: marketingEngine.DEFAULT_DAILY_CAP, sentEmails: sentTodayEmails},
           });
           marketingEmailsSent = marketingStats.sent;
           errors += marketingStats.errors;
@@ -10080,7 +10085,7 @@ exports.sendNewContentEmails = onSchedule(
         // avoir tout proposé (services/marketingSequences.js → OFFERS).
         let offersSent = 0;
         try {
-          const offerClients = [];
+          offerClients = [];
           for (const userDoc of usersSnapshot.docs) {
             const u = userDoc.data();
             if (!u.email || u.isDemo === true) continue;
@@ -10126,7 +10131,10 @@ exports.sendNewContentEmails = onSchedule(
             clients: offerClients,
             now,
             deps: buildMarketingEngineDeps(mailjetApiKey, mailjetApiSecret),
-            options: {remaining: Math.max(0, marketingEngine.DEFAULT_DAILY_CAP - marketingEmailsSent)},
+            options: {
+              remaining: Math.max(0, marketingEngine.DEFAULT_DAILY_CAP - marketingEmailsSent),
+              sentEmails: sentTodayEmails,
+            },
           });
           offersSent = offerStats.sent;
           errors += offerStats.errors;
@@ -10136,9 +10144,32 @@ exports.sendNewContentEmails = onSchedule(
           errors++;
         }
 
+        // Campagnes ponctuelles (voeux, promotion de saison) : services/campaigns.js.
+        // Retour immédiat les jours sans campagne ; le plafond quotidien est partagé.
+        let campaignsSent = 0;
+        try {
+          const campaignStats = await campaigns.runCampaigns({
+            contacts: prospectContacts,
+            clients: offerClients,
+            now,
+            deps: buildMarketingEngineDeps(mailjetApiKey, mailjetApiSecret),
+            options: {
+              remaining: Math.max(0, campaigns.CAMPAIGN_DAILY_TOTAL_LIMIT - marketingEmailsSent - offersSent),
+              alreadySentToday: sentTodayEmails,
+            },
+          });
+          campaignsSent = campaignStats.sent;
+          errors += campaignStats.errors;
+          if (campaignStats.active > 0) console.log(`🎄 Campagnes : ${JSON.stringify(campaignStats)}`);
+        } catch (campaignError) {
+          console.error('❌ Error in campaigns section:', campaignError);
+          errors++;
+        }
+
         console.log(`📧 Email job completed: ${emailsSent} sent (clients), ` +
         `${marketingEmailsSent} sent (marketing), ` +
         `${offersSent} sent (client offers), ` +
+        `${campaignsSent} sent (campaigns), ` +
         `${socialEmailsSent} sent (social networks), ` +
         `${emailsSkipped + marketingEmailsSkipped} skipped, ${errors} errors`);
 

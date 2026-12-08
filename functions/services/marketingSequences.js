@@ -496,6 +496,7 @@ async function runProspectSequences({contacts, now, deps, options = {}}) {
         sentAt: FieldValue.serverTimestamp(),
       });
       stats.sent++;
+      if (options.sentEmails) options.sentEmails.add(email);
       log.log(`✅ Séquence ${seq.key}/${step.id} envoyée à ${email}`);
     } catch (error) {
       stats.errors++;
@@ -579,6 +580,7 @@ async function runClientOffers({clients, now, deps, options = {}}) {
       });
       remaining--;
       stats.sent++;
+      if (options.sentEmails) options.sentEmails.add(email);
       log.log(`✅ Offre ${offer.id} proposée à ${email}`);
     } catch (error) {
       stats.errors++;
@@ -598,6 +600,7 @@ module.exports = {
   parseContactDate,
   isExcludedDate,
   isClient,
+  isConfirmedByProps,
   resolveSequence,
   stepDocIds,
   pickDueStep,
