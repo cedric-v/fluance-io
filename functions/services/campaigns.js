@@ -12,7 +12,10 @@
  *   par le plafond quotidien (CAMPAIGN_DAILY_TOTAL_LIMIT, partagé avec les séquences) ;
  * - pas d'envoi le même jour qu'un email de séquence / d'offre ;
  * - désinscription marketing respectée, contacts anglophones ignorés (contenu FR) ;
- * - adresses non confirmées exclues, sauf clients (achat = relation établie).
+ * - consentement : adresse confirmée, client (achat), ou inscription directe sur fluance.io
+ *   (2 pratiques, 5 jours, compte gratuit : double opt-in optionnel) ; les leads des blogs
+ *   non confirmés sont exclus ;
+ * - la relance attend au moins REMINDER_MIN_DAYS_AFTER_PROMO jours après la promotion reçue.
  *
  * Voir docs/campagnes.md.
  */
@@ -25,6 +28,12 @@ const CAMPAIGN_CATCH_UP_DAYS = 4;
 // Plafond TOTAL d'emails marketing par jour (séquences + offres + campagne). Le plan Mailjet gratuit
 // limite à 200 emails/jour, transactionnels inclus (confirmations, accès, rappels) : on garde de la marge.
 const CAMPAIGN_DAILY_TOTAL_LIMIT = 170;
+// Sources d'inscription DIRECTE sur fluance.io : le consentement est donné sur le site même, le double
+// opt-in y est optionnel (décision du 2026-12-08, docs/sequences-marketing.md). Les leads des blogs
+// (formulaires tiers) restent soumis à la confirmation.
+const DIRECT_OPTIN_SOURCES = ['2pratiques', '5joursofferts', 'inscription_gratuite'];
+// Relance : au moins ce nombre de jours après la promotion (les envois étalés peuvent s'en approcher).
+const REMINDER_MIN_DAYS_AFTER_PROMO = 4;
 const SIGNATURE = 'Avec joie de vous retrouver dans cet élan,<br>Cédric';
 
 const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (c) => (
@@ -39,23 +48,24 @@ function subjectWithName(firstName, text) {
 // Contenus (vouvoiement, un seul appel à l'action, aucun chiffre de santé)
 // ---------------------------------------------------------------------------
 
+// Les voeux sont étalés sur plusieurs jours (31 décembre au 4 janvier) : texte valable à toutes ces dates.
 function wishes() {
   return {
-    subject: 'Merci pour cette année, et une pratique pour la suivante',
+    subject: 'Merci pour 2026, et une pratique pour 2027',
     preheader: 'Une pratique courte, choisie selon votre besoin du moment.',
     title: 'Merci, et une pratique pour la suite',
     paragraphs: [
-      'Au moment où l\'année se termine, je voulais simplement vous dire merci : merci de votre présence, ' +
-        'de votre pratique et de votre confiance.',
+      'Alors que 2026 s\'achève et que 2027 commence, je voulais simplement vous dire merci : merci de ' +
+        'votre présence, de votre pratique et de votre confiance.',
       'Je vous souhaite une année 2027 plus douce pour votre corps, et plus légère pour votre tête.',
-      'Si vous avez quelques minutes avant de tourner la page, je vous invite à choisir une pratique dans ' +
+      'Si vous avez quelques minutes, je vous invite à choisir une pratique dans ' +
         '<strong>Ma pratique</strong> : vous indiquez ce dont vous avez besoin (tendu, fatigué, mentalement ' +
         'chargé, envie de bouger) et une pratique courte vous est proposée. La première est offerte, ' +
         'sans compte à créer.',
     ],
     ctaLabel: 'Choisir ma pratique',
     ctaUrl: URLS.myPractice,
-    signature: 'Belle fin d\'année à vous,<br>Cédric',
+    signature: 'Très belle année à vous,<br>Cédric',
   };
 }
 
@@ -141,6 +151,9 @@ function activeCampaigns(now, campaigns = CAMPAIGNS) {
   });
 }
 
+/** Envoi autorisé sans vérification en base : confirmé, client, ou inscription directe sur fluance.io. */
+const hasConsent = (recipient) => recipient.confirmed || recipient.isClient || recipient.directConsent;
+
 const docId = (campaign, email) => `campaign_${campaign.id}_${email}`;
 
 /**
@@ -161,6 +174,8 @@ function buildRecipients({contacts = [], clients = []}) {
       owned,
       isClient: sequences.isClient(props),
       confirmed: sequences.isConfirmedByProps(props),
+      directConsent: String(props.source_optin || '').split(',').map((v) => v.trim())
+          .some((v) => DIRECT_OPTIN_SOURCES.includes(v)),
       english: String(props.langue || 'fr').toLowerCase().startsWith('en'),
     });
   }
@@ -168,7 +183,7 @@ function buildRecipients({contacts = [], clients = []}) {
     const email = String(client.email || '').toLowerCase().trim();
     if (!email) continue;
     const existing = map.get(email) || {
-      email, firstName: '', owned: new Set(), isClient: true, confirmed: true, english: false,
+      email, firstName: '', owned: new Set(), isClient: true, confirmed: true, directConsent: true, english: false,
     };
     (client.products || []).forEach((p) => existing.owned.add(p));
     existing.isClient = true;
@@ -232,6 +247,13 @@ async function runCampaigns({contacts, clients, now, deps, options = {}}) {
             stats.skipped++; // la relance ne concerne que les destinataires de la promotion
             continue;
           }
+          const promoSentAt = snaps[1].data().sentAt;
+          const promoDate = promoSentAt && typeof promoSentAt.toDate === 'function' ? promoSentAt.toDate() : promoSentAt;
+          if (promoDate instanceof Date && (startOfDay(now) - startOfDay(promoDate)) / 86400000 <
+              REMINDER_MIN_DAYS_AFTER_PROMO) {
+            stats.skipped++; // promotion reçue trop récemment : repris les jours suivants
+            continue;
+          }
           hadChallengeAtPromo = snaps[1].data().hasChallenge === true;
           // A acheté le défi depuis la promotion : pas de relance.
           if (recipient.owned.has('21jours') && !hadChallengeAtPromo) {
@@ -240,7 +262,7 @@ async function runCampaigns({contacts, clients, now, deps, options = {}}) {
           }
         }
 
-        if (!recipient.confirmed && !recipient.isClient && !(await isConfirmedInStore(email))) {
+        if (!hasConsent(recipient) && !(await isConfirmedInStore(email))) {
           stats.skipped++;
           continue;
         }
@@ -288,6 +310,8 @@ module.exports = {
   CAMPAIGNS,
   CAMPAIGN_CATCH_UP_DAYS,
   CAMPAIGN_DAILY_TOTAL_LIMIT,
+  DIRECT_OPTIN_SOURCES,
+  REMINDER_MIN_DAYS_AFTER_PROMO,
   activeCampaigns,
   buildRecipients,
   runCampaigns,

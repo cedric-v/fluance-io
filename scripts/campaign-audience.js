@@ -22,11 +22,14 @@ const {CAMPAIGNS, CAMPAIGN_DAILY_TOTAL_LIMIT, buildRecipients} = require('../fun
   const french = recipients.filter((r) => !r.english);
   console.log(`Contacts Mailjet (hors exclus des campagnes) : ${contacts.length}`);
   console.log(`  anglophones ignorés : ${recipients.length - french.length}`);
-  console.log(`  confirmés ou clients : ${french.filter((r) => r.confirmed || r.isClient).length}`);
-  console.log(`  non confirmés (exclus, sauf confirmation retrouvée en base) : ` +
-    `${french.filter((r) => !r.confirmed && !r.isClient).length}`);
+  const consent = (r) => r.confirmed || r.isClient || r.directConsent;
+  console.log(`  confirmés / clients : ${french.filter((r) => r.confirmed || r.isClient).length}`);
+  console.log(`  inscrits directs fluance.io non confirmés (servis) : ` +
+    `${french.filter((r) => !r.confirmed && !r.isClient && r.directConsent).length}`);
+  console.log(`  blogs / source inconnue non confirmés (exclus, sauf confirmation retrouvée en base) : ` +
+    `${french.filter((r) => !consent(r)).length}`);
   for (const campaign of CAMPAIGNS) {
-    const eligible = french.filter((r) => (r.confirmed || r.isClient) &&
+    const eligible = french.filter((r) => consent(r) &&
       (campaign.audience === 'all' || !r.owned.has('complet')));
     const days = Math.ceil(eligible.length / CAMPAIGN_DAILY_TOTAL_LIMIT);
     console.log(`${campaign.date} ${campaign.id} : ~${eligible.length} destinataires, ` +
