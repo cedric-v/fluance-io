@@ -24,7 +24,7 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
     </div>
     <div class="flex flex-col gap-4">
       <a href="https://espace.fluance.io/par/21jours/bdc" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] text-center">
-        Start the 21-day challenge for 19 CHF / equivalent €
+        Start the 21-day challenge for 19 CHF
       </a>
       <a href="#learn-more" class="btn-secondary border-[#F5F7F6]/80 text-[#F5F7F6] hover:bg-[#F5F7F6]/10 text-center">
         Learn more
@@ -260,8 +260,8 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
 
     <div class="pt-4 flex justify-center">
         <a href="https://espace.fluance.io/par/21jours/bdc" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex flex-col items-center text-center">
-          <span>I join this challenge towards a path to a body free of tension</span>
-          <span class="text-sm font-normal opacity-90">19 CHF / equivalent €</span>
+          <span>I join the challenge towards a body free of tension</span>
+          <span class="text-sm font-normal opacity-90">19 CHF</span>
         </a>
     </div>
 
@@ -294,7 +294,15 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
         </div>
         <div>
           <h3 class="text-lg font-semibold text-[#3E3A35] mb-2">What if I want to continue afterwards?</h3>
-          <p class="text-[#3E3A35]">You can join the weekly online or in-person class and participate in workshops.</p>
+          <p class="text-[#3E3A35]">You can join the weekly online or in-person class and participate in workshops, or continue with <a href="/en/discover-my-practice/" class="text-fluance underline">Fluance Unlimited</a> (14 days free).</p>
+        </div>
+        <div>
+          <h3 class="text-lg font-semibold text-[#3E3A35] mb-2">I subscribe to Fluance Unlimited: do I need to buy the challenge?</h3>
+          <p class="text-[#3E3A35]">No: the challenge practices are <strong>included</strong> in <a href="/en/discover-my-practice/" class="text-fluance underline">Fluance Unlimited</a>. The challenge adds the 21-day framework, with daily content and a daily appointment.</p>
+        </div>
+        <div>
+          <h3 class="text-lg font-semibold text-[#3E3A35] mb-2">Which currency can I pay in?</h3>
+          <p class="text-[#3E3A35]">The price is 19 CHF. If you pay in euros or another currency, your bank or PayPal converts at the day's rate: you see the exact amount before confirming.</p>
         </div>
       </div>
     </div>
@@ -315,8 +323,8 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
       </p>
       <div class="pt-4 flex justify-center">
         <a href="https://espace.fluance.io/par/21jours/bdc" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex flex-col items-center text-center">
-          <span>I join this challenge towards a path to a body free of tension</span>
-          <span class="text-sm font-normal opacity-90">19 CHF / equivalent €</span>
+          <span>I join the challenge towards a body free of tension</span>
+          <span class="text-sm font-normal opacity-90">19 CHF</span>
         </a>
     </div>
     </div>
