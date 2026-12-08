@@ -7,10 +7,14 @@ Pour un envoi à date fixe (voeux, promotion de saison). Code : `functions/servi
 ## Fonctionnement
 - Exécutées par le job quotidien existant `sendNewContentEmails` (8 h, Europe/Paris), **après** les séquences et
   les offres. Aucune tâche planifiée en plus ; les jours sans campagne, retour immédiat (aucune lecture).
-- Une campagne a une `date` ; elle reste envoyable `CAMPAIGN_CATCH_UP_DAYS` (3) jours (plafond, panne du cron).
+- Une campagne a une `date` ; elle reste envoyable `CAMPAIGN_CATCH_UP_DAYS` (4) jours après (plafond, panne du cron).
 - **Un envoi par adresse et par campagne** : document `contentEmailsSent/campaign_<id>_<email>`
   (`type: marketing_campaign`). Relancer le job ne renvoie rien.
-- **Plafond quotidien partagé** (120) avec les séquences et offres ; le reste part le lendemain.
+- **Plafond quotidien TOTAL** de 170 emails marketing (séquences + offres + campagne), car le plan Mailjet gratuit
+  limite à 200 emails/jour, transactionnels inclus. Une liste d'environ 500 contacts est donc envoyée sur
+  **3 jours** (ex. 31/12, 1/1, 2/1) ; chaque adresse la reçoit une seule fois.
+- **Audience** : tous les contacts du compte Mailjet (liste principale 10524140), hors exclus des campagnes,
+  désinscrits, anglophones, et non confirmés (sauf clients), plus les clients Firestore.
 - **Pas d'email le même jour qu'un email de séquence ou d'offre** : l'adresse est reprise le lendemain.
   L'inverse n'est pas garanti : une séquence peut partir un ou deux jours après une campagne.
 - Désinscription marketing respectée ; contacts anglophones ignorés (contenu en français).
@@ -37,4 +41,6 @@ promotion qui n'ont pas acheté depuis (l'ouverture des emails n'est pas suivie)
 
 ## Vérifier avant l'envoi
 - Aperçu : `node scripts/campaign-preview.js` écrit les 3 emails en HTML dans un dossier temporaire.
+- Audience : `MAILJET_API_KEY=… MAILJET_API_SECRET=… node scripts/campaign-audience.js` compte les destinataires
+  par campagne (lecture seule, aucun envoi).
 - Après : logs `🎄 Campagnes : {...}` du job du jour (envoyés, reportés par le plafond, désinscrits).

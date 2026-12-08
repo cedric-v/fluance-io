@@ -8,8 +8,8 @@
  *
  * Garanties :
  * - un seul envoi par adresse et par campagne (document `campaign_<id>_<email>`) ;
- * - rattrapage de CAMPAIGN_CATCH_UP_DAYS jours (plafond quotidien, panne du cron) ;
- * - respect du plafond quotidien partagé avec les séquences ;
+ * - rattrapage de CAMPAIGN_CATCH_UP_DAYS jours : une liste de ~500 contacts est répartie sur 3 jours
+ *   par le plafond quotidien (CAMPAIGN_DAILY_TOTAL_LIMIT, partagé avec les séquences) ;
  * - pas d'envoi le même jour qu'un email de séquence / d'offre ;
  * - désinscription marketing respectée, contacts anglophones ignorés (contenu FR) ;
  * - adresses non confirmées exclues, sauf clients (achat = relation établie).
@@ -20,7 +20,11 @@
 const {URLS} = require('./marketingContent');
 const sequences = require('./marketingSequences');
 
-const CAMPAIGN_CATCH_UP_DAYS = 3;
+// Rattrapage : une campagne reste envoyable 4 jours après sa date (5 jours au total).
+const CAMPAIGN_CATCH_UP_DAYS = 4;
+// Plafond TOTAL d'emails marketing par jour (séquences + offres + campagne). Le plan Mailjet gratuit
+// limite à 200 emails/jour, transactionnels inclus (confirmations, accès, rappels) : on garde de la marge.
+const CAMPAIGN_DAILY_TOTAL_LIMIT = 170;
 const SIGNATURE = 'Avec joie de vous retrouver dans cet élan,<br>Cédric';
 
 const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (c) => (
@@ -283,6 +287,7 @@ async function runCampaigns({contacts, clients, now, deps, options = {}}) {
 module.exports = {
   CAMPAIGNS,
   CAMPAIGN_CATCH_UP_DAYS,
+  CAMPAIGN_DAILY_TOTAL_LIMIT,
   activeCampaigns,
   buildRecipients,
   runCampaigns,

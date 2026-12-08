@@ -10154,7 +10154,7 @@ exports.sendNewContentEmails = onSchedule(
             now,
             deps: buildMarketingEngineDeps(mailjetApiKey, mailjetApiSecret),
             options: {
-              remaining: Math.max(0, marketingEngine.DEFAULT_DAILY_CAP - marketingEmailsSent - offersSent),
+              remaining: Math.max(0, campaigns.CAMPAIGN_DAILY_TOTAL_LIMIT - marketingEmailsSent - offersSent),
               alreadySentToday: sentTodayEmails,
             },
           });

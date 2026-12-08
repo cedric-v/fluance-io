@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  CAMPAIGNS, activeCampaigns, buildRecipients, runCampaigns, wishes, promo, reminder,
+  CAMPAIGNS, CAMPAIGN_DAILY_TOTAL_LIMIT, activeCampaigns, buildRecipients, runCampaigns, wishes, promo, reminder,
 } = require('../services/campaigns');
 
 function fakeDb(initial = {}) {
@@ -37,16 +37,17 @@ function makeDeps(db, overrides = {}) {
 const contact = (email, props = {}, name = '') => ({email, name, properties: {statut_double_optin: 'confirme', ...props}});
 const day = (iso) => new Date(`${iso}T08:00:00`);
 
-test('fenêtre d\'envoi : jour J et 3 jours de rattrapage, rien avant ni après', () => {
+test('fenêtre d\'envoi : jour J et 4 jours de rattrapage, rien avant ni après', () => {
   const ids = (iso) => activeCampaigns(day(iso)).map((c) => c.id);
   assert.deepEqual(ids('2026-12-30'), []);
   assert.deepEqual(ids('2026-12-31'), ['wishes_2026']);
-  assert.deepEqual(ids('2027-01-03'), ['wishes_2026']);
-  assert.deepEqual(ids('2027-01-04'), []);
+  assert.deepEqual(ids('2027-01-04'), ['wishes_2026']);
   assert.deepEqual(ids('2027-01-05'), ['newyear_2027']);
-  assert.deepEqual(ids('2027-01-08'), ['newyear_2027']);
+  assert.deepEqual(ids('2027-01-09'), ['newyear_2027']);
+  assert.deepEqual(ids('2027-01-10'), []);
   assert.deepEqual(ids('2027-01-12'), ['newyear_2027_reminder']);
-  assert.deepEqual(ids('2027-01-16'), []);
+  assert.deepEqual(ids('2027-01-16'), ['newyear_2027_reminder']);
+  assert.deepEqual(ids('2027-01-17'), []);
 });
 
 test('jour sans campagne : retour immédiat, aucune lecture ni envoi', async () => {
@@ -125,6 +126,22 @@ test('plafond quotidien partagé : report au lendemain, jamais de doublon', asyn
   assert.equal(first.deferredByCap, 1);
   await runCampaigns({...base, now: day('2027-01-06'), options: {remaining: 2}});
   assert.deepEqual(sent.map((s) => s.email).sort(), ['a@example.com', 'b@example.com', 'c@example.com']);
+});
+
+test('484 contacts : répartis sur 3 jours par le plafond, chacun une seule fois', async () => {
+  const {deps, sent} = makeDeps(fakeDb());
+  const contacts = Array.from({length: 484}, (_, i) => contact(`c${i}@example.com`));
+  const perDay = [];
+  for (const iso of ['2026-12-31', '2027-01-01', '2027-01-02', '2027-01-03']) {
+    const before = sent.length;
+    // 20 emails de séquence/offre ce jour-là : le plafond total reste respecté
+    await runCampaigns({
+      contacts, clients: [], now: day(iso), deps, options: {remaining: CAMPAIGN_DAILY_TOTAL_LIMIT - 20},
+    });
+    perDay.push(sent.length - before);
+  }
+  assert.deepEqual(perDay, [150, 150, 150, 34]);
+  assert.equal(new Set(sent.map((s) => s.email)).size, 484);
 });
 
 test('désinscrit : aucun envoi', async () => {
