@@ -93,3 +93,14 @@ Pour tout script qui supprime ou modifie des données de production :
 - vérifier l'effet attendu à la fin (par exemple relire l'état via le service
   applicatif concerné) ;
 - documenter l'usage et les options en en-tête du fichier.
+
+## 6. Supprimer du code serveur (fonctions Firebase)
+
+Supprimer une fonction d'`functions/index.js` ne la supprime **pas** en production (le déploiement par lots ne
+nettoie jamais), ce qui masque une suppression accidentelle jusqu'au premier nettoyage. Avant de retirer du code :
+
+- `git grep -n "nomDeLaFonction"` dans `src/`, `scripts/`, `cloudflare/` et les blogs liés ;
+- lister dans le message de commit **chaque** `exports.*` retiré ;
+- laisser passer `functions/test/frontendCallables.test.js` (échoue si le site appelle une fonction absente du code).
+
+Récit et règles complètes : `docs/debug/INCIDENT_FONCTIONS_CALLABLE_SUPPRIMEES.md`.

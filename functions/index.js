@@ -4109,6 +4109,295 @@ Session: ${session.id}
     });
 
 /**
+ * Crée une session Stripe Checkout
+ * Région : europe-west1 (Belgique)
+ * Utilise les secrets Firebase pour Stripe
+ */
+exports.createStripeCheckoutSession = onCall(
+    {
+      region: 'europe-west1',
+      secrets: [
+        'STRIPE_SECRET_KEY',
+        // Secrets optionnels (si configurés, ils sont prioritaires).
+        // Sinon, le prix est créé automatiquement dans Stripe à la première
+        // demande (auto-provisioning, voir services/stripePrices.js).
+        'STRIPE_PRICE_ID_RDV_CLARTE_UNIQUE',
+        'STRIPE_PRICE_ID_RDV_CLARTE_ABONNEMENT',
+        'STRIPE_TAX_ENABLED',
+      ],
+    },
+    async (request) => {
+      const {product, variant, locale = 'fr', includeSosDos = false, email = null, firstName = null, lastName = null} = request.data;
+
+      // Valider les paramètres
+      const VALID_PRODUCTS = ['21jours', 'complet', 'rdv-clarte', 'focus-sos', 'site-vitrine', 'diagnostic-digital', 'flow_pass', 'semester_pass'];
+      if (!product || !VALID_PRODUCTS.includes(product)) {
+        throw new HttpsError('invalid-argument', `Product must be one of: ${VALID_PRODUCTS.join(', ')}`);
+      }
+
+      // Validations par produit
+      const VALID_VARIANTS = {
+        'complet': ['mensuel', 'trimestriel', 'ma_pratique_mensuel', 'ma_pratique_annuel'],
+        'rdv-clarte': ['unique', 'abonnement'],
+        'focus-sos': ['unique', '3x'],
+        'site-vitrine': ['5x'],
+        'diagnostic-digital': ['unique'],
+      };
+      if (VALID_VARIANTS[product]) {
+        const v = variant || (product === 'rdv-clarte' ? 'unique' : null);
+        if (!v || !VALID_VARIANTS[product].includes(v)) {
+          throw new HttpsError('invalid-argument', `Variant for "${product}" must be one of: ${VALID_VARIANTS[product].join(', ')}`);
+        }
+      }
+
+      // Instancier Stripe (nécessaire pour l'auto-provisioning des prix)
+      let stripe;
+      try {
+        stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+      } catch {
+        throw new HttpsError('failed-precondition',
+            'Stripe package not installed. Run: npm install stripe in functions/ directory');
+      }
+
+      // Déterminer le Price ID du produit principal
+      // (auto-provisioning : créé automatiquement dans Stripe si nécessaire)
+      let priceId;
+      try {
+        priceId = await ensureStripePrice(stripe, db, product, variant);
+      } catch (priceError) {
+        console.error(
+            'createStripeCheckoutSession — tarif Stripe indisponible:',
+            product, variant, priceError);
+        throw new HttpsError('internal',
+            `Tarif Stripe indisponible pour ${product}${variant ? ' / ' + variant : ''}. ` +
+            `Détail : ${priceError.message}`);
+      }
+
+      // Déterminer le mode (payment pour one-time, subscription pour abonnements)
+      const isSubscription = product === 'complet' ||
+        (product === 'rdv-clarte' && variant === 'abonnement') ||
+        product === 'semester_pass' ||
+        (product === 'focus-sos' && variant === '3x') ||
+        (product === 'site-vitrine' && variant === '5x');
+      const mode = isSubscription ? 'subscription' : 'payment';
+
+      // Line items : produit principal (+ cross-sell SOS Dos si demandé)
+      const lineItems = [
+        {
+          price: priceId,
+          quantity: 1,
+        },
+      ];
+
+      // Cross-sell "SOS Dos & Cervicales" (Order Bump) — uniquement pour 21jours et complet
+      if (includeSosDos && (product === '21jours' || product === 'complet')) {
+        lineItems.push({
+          price: STRIPE_PRICE_ID_SOS_DOS_CERVICALES,
+          quantity: 1,
+        });
+      }
+
+      // URLs de redirection selon le produit et la locale
+      const langPrefix = locale === 'en' ? '/en' : '';
+      let baseUrl; let successUrl; let cancelUrl;
+      if (product === 'rdv-clarte' || product === 'focus-sos' || product === 'site-vitrine' || product === 'diagnostic-digital') {
+      // Produits cedricv.com
+        baseUrl = 'https://cedricv.com';
+        if (product === 'site-vitrine') {
+          successUrl = `${baseUrl}/merci-paiement/?session_id={CHECKOUT_SESSION_ID}`;
+          cancelUrl = `${baseUrl}/paiement/site-vitrine/`;
+        } else if (product === 'diagnostic-digital') {
+          successUrl = `${baseUrl}${langPrefix}/confirmation` +
+            `?session_id={CHECKOUT_SESSION_ID}&produit=diagnostic-digital`;
+          cancelUrl = `${baseUrl}${langPrefix}/digital-manager`;
+        } else {
+          successUrl = `${baseUrl}${langPrefix}/confirmation?session_id={CHECKOUT_SESSION_ID}`;
+          cancelUrl = product === 'rdv-clarte' ?
+            `${baseUrl}${langPrefix}/rdv/clarte` :
+            `${baseUrl}${langPrefix}/accompagnement/formules/focus-sos/bdc/3x/`;
+        }
+      } else {
+      // Produits fluance.io
+        baseUrl = 'https://fluance.io';
+        successUrl = `${baseUrl}${langPrefix}/success?session_id={CHECKOUT_SESSION_ID}`;
+        cancelUrl = `${baseUrl}${langPrefix}/cancel`;
+      }
+
+      try {
+        // Métadonnées communes
+        const metadata = {
+          system: 'firebase',
+          product,
+          locale: locale === 'en' ? 'en' : 'fr',
+        };
+        if (variant) metadata.variant = variant;
+        if (includeSosDos) metadata.includeSosDos = 'true';
+        if (email) metadata.email = email;
+        if (firstName) metadata.firstName = firstName;
+        if (lastName) metadata.lastName = lastName;
+
+        // Créer la session Checkout
+        // NOTE : pour les paiements uniques, pas de payment_method_types → Stripe
+        // utilise la configuration par défaut du Dashboard (carte, Klarna, PayPal...).
+        // Pour les ABONNEMENTS, on restreint explicitement les méthodes : Klarna
+        // (et les autres BNPL) ne supporte PAS Checkout en mode abonnement et ne
+        // fonctionne avec les abonnements qu'en facturation manuelle (send_invoice),
+        // donc incompatible avec notre prélèvement automatique (charge_automatically).
+        const sessionParams = {
+          line_items: lineItems,
+          mode: mode,
+          success_url: successUrl,
+          cancel_url: cancelUrl,
+          // Définir la langue de l'interface Stripe Checkout
+          locale: locale === 'en' ? 'en' : 'fr',
+          metadata,
+        };
+
+        // Abonnements : méthodes de paiement compatibles avec les paiements
+        // récurrents automatiques (card, Link, PayPal, Amazon Pay supportent les
+        // abonnements ; Klarna non). SEPA exclu ici car l'abonnement est facturé
+        // en CHF et SEPA ne supporte que l'EUR.
+        if (mode === 'subscription') {
+          sessionParams.payment_method_types = ['card', 'link', 'paypal', 'amazon_pay'];
+        }
+
+        // Email du client (nécessaire pour les abonnements — envoi des factures)
+        if (email) {
+          sessionParams.customer_email = email;
+        }
+
+        // TVA automatique (Stripe Tax) — uniquement pour le diagnostic digital ET
+        // uniquement si la variable d'environnement STRIPE_TAX_ENABLED='true' est
+        // configurée (par défaut : pas de TVA, aucun impact sur les autres produits).
+        // Stripe collecte l'adresse de facturation du client et applique la TVA
+        // suisse (8,1%) pour les clients suisses, et 0% / reverse charge pour les
+        // clients étrangers B2B (via tax_id_collection). Le prix affiché reste HT.
+        if (product === 'diagnostic-digital' && process.env.STRIPE_TAX_ENABLED === 'true') {
+          sessionParams.automatic_tax = {enabled: true};
+          sessionParams.tax_id_collection = {enabled: true};
+        }
+
+        // Pour les paiements uniques : métadonnées aussi sur le Payment Intent
+        // (nécessaire pour les remboursements qui récupèrent les métadonnées depuis le Payment Intent)
+        if (mode === 'payment') {
+          sessionParams.payment_intent_data = {
+            metadata,
+          };
+        }
+
+        // Pour les abonnements : métadonnées aussi dans la subscription
+        if (mode === 'subscription') {
+          sessionParams.subscription_data = {
+            metadata,
+            // Période d'essai gratuite de 14 jours pour le produit "complet"
+            ...(product === 'complet' ? {trial_period_days: 14} : {}),
+          };
+        }
+
+        const session = await stripe.checkout.sessions.create(sessionParams);
+
+        // 🛒 Suivi panier abandonné pour le produit 21 jours : on enregistre la
+        // session dès sa création pour pouvoir relancer l'email si le paiement
+        // n'est pas finalisé (relances à +2h et +20h, avant expiration Stripe ~24h).
+        if (product === '21jours' && email) {
+          try {
+            await db.collection('abandonedCheckouts').doc(session.id).set({
+              sessionId: session.id,
+              email: email.toLowerCase().trim(),
+              firstName: firstName || '',
+              product,
+              variant: variant || null,
+              status: 'pending',
+              createdAt: FieldValue.serverTimestamp(),
+              expiresAt: Timestamp.fromDate(
+                  new Date(Date.now() + 24 * 60 * 60 * 1000)),
+              remindersSent: 0,
+              updatedAt: FieldValue.serverTimestamp(),
+            });
+            console.log(`🛒 Abandoned checkout tracked: ${session.id} (${email}, ${product})`);
+          } catch (abandonError) {
+            // Ne jamais bloquer le checkout si le suivi panier échoue.
+            console.error('❌ Error tracking abandoned checkout:', abandonError.message);
+          }
+        }
+
+        return {
+          success: true,
+          sessionId: session.id,
+          url: session.url,
+        };
+      } catch (error) {
+        console.error('Error creating Stripe Checkout session:', error);
+        throw new HttpsError('internal', `Error creating checkout session: ${error.message}`);
+      }
+    });
+
+/**
+ * Valide un code partenaire et retourne la remise applicable
+ */
+exports.validatePartnerCode = onRequest(
+    {
+      region: 'europe-west1',
+      cors: ALLOWED_WEB_ORIGINS,
+    },
+    async (req, res) => {
+      const code = req.query.code;
+
+      if (!code) {
+        return res.status(400).json({valid: false, error: 'Code is required'});
+      }
+
+      // Configuration des codes partenaires
+      // Format: { code: { discountPercent: number, description: string, validFor: string[] } }
+      const PARTNER_CODES = {
+        'DUPLEX10': {
+          discountPercent: 10,
+          description: 'Remise Duplex 10%',
+          validFor: ['semester_pass'], // Valide uniquement pour Pass Semestriel
+        },
+        'RETRAITE50': {
+          discountPercent: 50,
+          description: 'Remise Retraite 50%',
+          validFor: ['flow_pass', 'semester_pass'], // Valide pour Flow Pass et Pass Semestriel
+        },
+      // Ajoutez d'autres codes ici
+      // 'AUTRECODE': {
+      //   discountPercent: 15,
+      //   description: 'Autre remise',
+      //   validFor: ['semester_pass', 'flow_pass'],
+      // },
+      };
+
+      const normalizedCode = code.toUpperCase().trim();
+      const partnerCode = PARTNER_CODES[normalizedCode];
+
+      if (!partnerCode) {
+        return res.json({
+          valid: false,
+          message: 'Code invalide',
+        });
+      }
+
+      // Vérifier pour quel produit le code est valide (optionnel, peut être passé en paramètre)
+      const validFor = req.query.validFor || 'semester_pass';
+      if (partnerCode.validFor && !partnerCode.validFor.includes(validFor)) {
+        return res.json({
+          valid: false,
+          message: 'Ce code n\'est pas valide pour cette formule',
+        });
+      }
+
+      return res.json({
+        valid: true,
+        discountPercent: partnerCode.discountPercent,
+        discount: partnerCode.discountPercent, // Pour compatibilité
+        description: partnerCode.description,
+        message: `Remise de ${partnerCode.discountPercent}% appliquée !`,
+      });
+    },
+);
+
+/**
  * Lien de reprise « 5 jours » (ré-engagement) — endpoint public signé.
  *
  * GET /reengage-5jours?email=...&sig=...
