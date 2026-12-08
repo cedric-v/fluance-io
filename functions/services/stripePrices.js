@@ -84,6 +84,28 @@ const PRICE_DEFINITIONS = {
     amount: 10000, // 100 CHF/mois
     interval: {interval: 'month', interval_count: 1},
   },
+  'croissance_unique': {
+    name: 'Accompagnement Croissance - paiement unique',
+    description: 'Accompagnement individuel Croissance (3 sessions) - paiement unique',
+    amount: 87500, // 875 CHF
+  },
+  'croissance_3x': {
+    name: 'Accompagnement Croissance - 3x 299 CHF',
+    description: 'Accompagnement individuel Croissance (3 sessions) - mensuel, 3 échéances',
+    amount: 29900, // 299 CHF/mois
+    interval: {interval: 'month', interval_count: 1},
+  },
+  'immersion_unique': {
+    name: 'Accompagnement Immersion - paiement unique',
+    description: 'Accompagnement individuel Immersion (7 sessions) - paiement unique',
+    amount: 250000, // 2500 CHF
+  },
+  'immersion_3x': {
+    name: 'Accompagnement Immersion - 3x 850 CHF',
+    description: 'Accompagnement individuel Immersion (7 sessions) - mensuel, 3 échéances',
+    amount: 85000, // 850 CHF/mois
+    interval: {interval: 'month', interval_count: 1},
+  },
   'site-vitrine_5x': {
     name: 'Site web vitrine - 5x 200 CHF',
     description: 'Création de site web vitrine - mensuel, 5 échéances',

@@ -263,6 +263,7 @@ const PRODUCT_PRICES = {
 // Nombre maximal d'échéances pour les paiements échelonnés Stripe (abonnements à durée limitée)
 function getStripeMaxPayments(product, variant) {
   if (product === 'focus-sos' && variant === '3x') return 3;
+  if ((product === 'croissance' || product === 'immersion') && variant === '3x') return 3;
   if (product === 'site-vitrine' && variant === '5x') return 5;
   return null;
 }
@@ -1110,6 +1111,9 @@ async function sendOnlineProductPurchaseNotificationAdmin(purchaseData, apiKey, 
       '21jours': '21 jours pour un Dos en Forme',
       'complet': 'Programme Complet (Online)',
       'sos-dos-cervicales': 'SOS Dos & Cervicales',
+      'focus-sos': 'Accompagnement Focus SOS',
+      'croissance': 'Accompagnement Croissance',
+      'immersion': 'Accompagnement Immersion',
     };
 
     const productLabel = productNames[purchaseData.product] || purchaseData.product;
@@ -3053,7 +3057,9 @@ exports.webhookStripe = onRequest(
 
         // Déterminer le produit depuis les métadonnées uniquement (pas de fallback)
         const product = session.metadata?.product;
-        const VALID_ONLINE_PRODUCTS = ['21jours', 'complet', 'rdv-clarte', 'focus-sos', 'site-vitrine', 'diagnostic-digital'];
+        const VALID_ONLINE_PRODUCTS = [
+          '21jours', 'complet', 'rdv-clarte', 'focus-sos', 'croissance', 'immersion', 'site-vitrine', 'diagnostic-digital',
+        ];
         if (!product || !VALID_ONLINE_PRODUCTS.includes(product)) {
           console.error(`Paiement Stripe ignoré - produit invalide: ${product}`);
           return res.status(200).json({received: true, ignored: true});
@@ -3115,7 +3121,9 @@ exports.webhookStripe = onRequest(
 
         // Focus SOS, Site Vitrine & Diagnostic Digital (cedricv.com) : pas d'espace membre, pas de token.
         // On loggue l'achat (audit + notification admin) pour le suivi.
-        if (product === 'focus-sos' || product === 'site-vitrine' || product === 'diagnostic-digital') {
+        const isCoachingOrService = ['focus-sos', 'croissance', 'immersion', 'site-vitrine', 'diagnostic-digital']
+            .includes(product);
+        if (isCoachingOrService) {
           try {
             const auditAmount = session.amount_total ? session.amount_total / 100 : 0;
             await db.collection('audit_payments').add({
@@ -4192,7 +4200,10 @@ exports.createStripeCheckoutSession = onCall(
       const {product, variant, locale = 'fr', includeSosDos = false, email = null, firstName = null, lastName = null} = request.data;
 
       // Valider les paramètres
-      const VALID_PRODUCTS = ['21jours', 'complet', 'rdv-clarte', 'focus-sos', 'site-vitrine', 'diagnostic-digital', 'flow_pass', 'semester_pass'];
+      const VALID_PRODUCTS = [
+        '21jours', 'complet', 'rdv-clarte', 'focus-sos', 'croissance', 'immersion',
+        'site-vitrine', 'diagnostic-digital', 'flow_pass', 'semester_pass',
+      ];
       if (!product || !VALID_PRODUCTS.includes(product)) {
         throw new HttpsError('invalid-argument', `Product must be one of: ${VALID_PRODUCTS.join(', ')}`);
       }
@@ -4202,6 +4213,8 @@ exports.createStripeCheckoutSession = onCall(
         'complet': ['mensuel', 'trimestriel', 'ma_pratique_mensuel', 'ma_pratique_annuel'],
         'rdv-clarte': ['unique', 'abonnement'],
         'focus-sos': ['unique', '3x'],
+        'croissance': ['unique', '3x'],
+        'immersion': ['unique', '3x'],
         'site-vitrine': ['5x'],
         'diagnostic-digital': ['unique'],
       };
@@ -4240,6 +4253,7 @@ exports.createStripeCheckoutSession = onCall(
         (product === 'rdv-clarte' && variant === 'abonnement') ||
         product === 'semester_pass' ||
         (product === 'focus-sos' && variant === '3x') ||
+        ((product === 'croissance' || product === 'immersion') && variant === '3x') ||
         (product === 'site-vitrine' && variant === '5x');
       const mode = isSubscription ? 'subscription' : 'payment';
 
@@ -4262,7 +4276,8 @@ exports.createStripeCheckoutSession = onCall(
       // URLs de redirection selon le produit et la locale
       const langPrefix = locale === 'en' ? '/en' : '';
       let baseUrl; let successUrl; let cancelUrl;
-      if (product === 'rdv-clarte' || product === 'focus-sos' || product === 'site-vitrine' || product === 'diagnostic-digital') {
+      const cedricvProducts = ['rdv-clarte', 'focus-sos', 'croissance', 'immersion', 'site-vitrine', 'diagnostic-digital'];
+      if (cedricvProducts.includes(product)) {
       // Produits cedricv.com
         baseUrl = 'https://cedricv.com';
         if (product === 'site-vitrine') {
@@ -4274,9 +4289,13 @@ exports.createStripeCheckoutSession = onCall(
           cancelUrl = `${baseUrl}${langPrefix}/digital-manager`;
         } else {
           successUrl = `${baseUrl}${langPrefix}/confirmation?session_id={CHECKOUT_SESSION_ID}`;
-          cancelUrl = product === 'rdv-clarte' ?
-            `${baseUrl}${langPrefix}/rdv/clarte` :
-            `${baseUrl}${langPrefix}/accompagnement/formules/focus-sos/bdc/3x/`;
+          if (product === 'rdv-clarte') {
+            cancelUrl = `${baseUrl}${langPrefix}/rdv/clarte`;
+          } else if (product === 'croissance' || product === 'immersion') {
+            cancelUrl = `${baseUrl}${langPrefix}/accompagnement/formules/`;
+          } else {
+            cancelUrl = `${baseUrl}${langPrefix}/accompagnement/formules/focus-sos/bdc/3x/`;
+          }
         }
       } else {
       // Produits fluance.io
@@ -4802,6 +4821,10 @@ exports.getStripeCheckoutSession = onCall(
           productName = 'RDV Clarté';
         } else if (product === 'focus-sos') {
           productName = 'Focus SOS BDC (3x)';
+        } else if (product === 'croissance') {
+          productName = 'Accompagnement Croissance';
+        } else if (product === 'immersion') {
+          productName = 'Accompagnement Immersion';
         } else if (product === 'site-vitrine') {
           productName = 'Site web vitrine (5x)';
         } else if (product === 'flow_pass') {
