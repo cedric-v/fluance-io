@@ -1,0 +1,293 @@
+/**
+ * Campagnes ponctuelles d'emailing (voeux, promotion de saison).
+ *
+ * Contrairement aux séquences (déclenchées par l'inscription de chaque contact),
+ * une campagne a une DATE d'envoi commune. Elle est exécutée par le job quotidien
+ * existant (`sendNewContentEmails`) : aucune tâche planifiée en plus, et aucun
+ * coût les jours sans campagne (retour immédiat).
+ *
+ * Garanties :
+ * - un seul envoi par adresse et par campagne (document `campaign_<id>_<email>`) ;
+ * - rattrapage de CAMPAIGN_CATCH_UP_DAYS jours (plafond quotidien, panne du cron) ;
+ * - respect du plafond quotidien partagé avec les séquences ;
+ * - pas d'envoi le même jour qu'un email de séquence / d'offre ;
+ * - désinscription marketing respectée, contacts anglophones ignorés (contenu FR) ;
+ * - adresses non confirmées exclues, sauf clients (achat = relation établie).
+ *
+ * Voir docs/campagnes.md.
+ */
+
+const {URLS} = require('./marketingContent');
+const sequences = require('./marketingSequences');
+
+const CAMPAIGN_CATCH_UP_DAYS = 3;
+const SIGNATURE = 'Avec joie de vous retrouver dans cet élan,<br>Cédric';
+
+const MY_PRACTICE_CALM_URL = `${URLS.myPractice}?need=calme`;
+
+const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (c) => (
+  {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;'}[c]));
+
+function subjectWithName(firstName, text) {
+  if (!firstName) return text.charAt(0).toUpperCase() + text.slice(1);
+  return `${firstName}, ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+}
+
+// ---------------------------------------------------------------------------
+// Contenus (vouvoiement, un seul appel à l'action, aucun chiffre de santé)
+// ---------------------------------------------------------------------------
+
+function wishes() {
+  return {
+    subject: 'Merci pour cette année, et une pratique pour la suivante',
+    preheader: '5 minutes pour déposer l\'année qui s\'achève.',
+    title: 'Merci, et une pratique pour la suite',
+    paragraphs: [
+      'Au moment où l\'année se termine, je voulais simplement vous dire merci : merci de votre présence, ' +
+        'de votre pratique et de votre confiance.',
+      'Je vous souhaite une année 2027 plus douce pour votre corps, et plus légère pour votre tête.',
+      'Si vous avez 5 minutes avant de tourner la page, voici une pratique d\'<strong>ancrage et ' +
+        'd\'apaisement</strong> : pas d\'équipement, pas de préparation. Elle est offerte, sans compte à créer.',
+    ],
+    ctaLabel: 'Prendre 5 minutes pour moi',
+    ctaUrl: MY_PRACTICE_CALM_URL,
+    signature: 'Belle fin d\'année à vous,<br>Cédric',
+  };
+}
+
+function promo({firstName, hasChallenge}) {
+  const paragraphs = [
+    'Janvier est le moment où l\'on a envie de repartir sur de bonnes bases, sans se mettre la pression. ' +
+      'Voici comment Fluance peut vous accompagner cette année.',
+    '<strong>Fluance Illimité</strong> : toute l\'approche Fluance en ligne, des pratiques courtes de ' +
+      'mouvement, de souffle et de jeu, avec de nouvelles pratiques chaque semaine. ' +
+      '<strong>Les 14 premiers jours sont offerts</strong>, puis 14,90 CHF par mois ou 119 CHF par an ' +
+      '(moins de 10 CHF par mois). Sans engagement : vous arrêtez quand vous le souhaitez.',
+  ];
+  if (!hasChallenge) {
+    paragraphs.push(
+        'Si vous préférez un cadre précis pour démarrer, le <strong>défi des 21 jours</strong> ' +
+        '(19 CHF, en une fois) vous propose une pratique par jour pour retrouver un corps libre de tensions.');
+  }
+  return {
+    subject: subjectWithName(firstName, 'un nouveau rythme pour 2027 ?'),
+    preheader: '14 jours offerts pour essayer Fluance Illimité.',
+    title: 'Un nouveau rythme pour 2027',
+    paragraphs,
+    ctaLabel: 'Essayer 14 jours offerts',
+    ctaUrl: URLS.unlimited,
+    signature: SIGNATURE,
+  };
+}
+
+function reminder({firstName, hasChallenge}) {
+  const paragraphs = [
+    'Un petit rappel, sans pression : si le début d\'année est chargé, c\'est justement un bon moment ' +
+      'pour installer quelques minutes de pratique par jour.',
+    'Avec <strong>Fluance Illimité</strong>, les 14 premiers jours sont offerts : vous essayez à votre rythme, ' +
+      'puis vous décidez.',
+  ];
+  if (!hasChallenge) {
+    paragraphs.push(
+        'Et si vous préférez un parcours guidé, le <strong>défi des 21 jours</strong> reste disponible (19 CHF).');
+  }
+  return {
+    subject: subjectWithName(firstName, 'un rappel doux pour bien commencer 2027'),
+    preheader: 'Quelques minutes par jour suffisent pour commencer.',
+    title: 'Un rappel doux',
+    paragraphs,
+    ctaLabel: 'Découvrir Fluance Illimité',
+    ctaUrl: URLS.unlimited,
+    signature: SIGNATURE,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Définition des campagnes
+// ---------------------------------------------------------------------------
+
+/**
+ * @typedef {Object} Campaign
+ * @property {string} id            identifiant stable (suffixe du document Firestore)
+ * @property {string} date          date d'envoi 'YYYY-MM-DD' (heure du job : 8 h Europe/Paris)
+ * @property {'all'|'non_subscribers'} audience
+ * @property {string} utmCampaign
+ * @property {string} [requires]    id d'une campagne dont l'envoi est requis (relance)
+ * @property {Function} content
+ */
+const CAMPAIGNS = [
+  {id: 'wishes_2026', date: '2026-12-31', audience: 'all', utmCampaign: 'voeux2026', content: wishes},
+  {id: 'newyear_2027', date: '2027-01-05', audience: 'non_subscribers', utmCampaign: 'newyear2027', content: promo},
+  {
+    id: 'newyear_2027_reminder', date: '2027-01-12', audience: 'non_subscribers', utmCampaign: 'newyear2027',
+    requires: 'newyear_2027', content: reminder,
+  },
+];
+
+const startOfDay = (date) => new Date(date.getFullYear(), date.getMonth(), date.getDate());
+
+/** Campagnes dont la fenêtre d'envoi [date, date + rattrapage] contient `now`. */
+function activeCampaigns(now, campaigns = CAMPAIGNS) {
+  const today = startOfDay(now);
+  return campaigns.filter((c) => {
+    const [y, m, d] = c.date.split('-').map(Number);
+    const start = new Date(y, m - 1, d);
+    const lateDays = Math.round((today - start) / 86400000);
+    return lateDays >= 0 && lateDays <= CAMPAIGN_CATCH_UP_DAYS;
+  });
+}
+
+const docId = (campaign, email) => `campaign_${campaign.id}_${email}`;
+
+/**
+ * Destinataires potentiels : contacts Mailjet fusionnés avec les clients Firestore.
+ * @returns {Map<string, Object>} email → {email, firstName, owned:Set, isClient, confirmed, english}
+ */
+function buildRecipients({contacts = [], clients = []}) {
+  const map = new Map();
+  for (const contact of contacts) {
+    const email = String(contact.email || '').toLowerCase().trim();
+    if (!email) continue;
+    const props = contact.properties || {};
+    const bought = String(props.produits_achetes || '');
+    const owned = new Set(['21jours', 'complet'].filter((p) => bought.includes(p)));
+    map.set(email, {
+      email,
+      firstName: String(props.firstname || props.prenom || contact.name || '').trim(),
+      owned,
+      isClient: sequences.isClient(props),
+      confirmed: sequences.isConfirmedByProps(props),
+      english: String(props.langue || 'fr').toLowerCase().startsWith('en'),
+    });
+  }
+  for (const client of clients) {
+    const email = String(client.email || '').toLowerCase().trim();
+    if (!email) continue;
+    const existing = map.get(email) || {
+      email, firstName: '', owned: new Set(), isClient: true, confirmed: true, english: false,
+    };
+    (client.products || []).forEach((p) => existing.owned.add(p));
+    existing.isClient = true;
+    existing.firstName = existing.firstName || String(client.firstName || '').trim();
+    map.set(email, existing);
+  }
+  return map;
+}
+
+/**
+ * Exécute les campagnes actives aujourd'hui.
+ *
+ * @param {Object} params
+ * @param {Array} params.contacts  contacts Mailjet [{email, name, properties}]
+ * @param {Array} params.clients   clients Firestore [{email, firstName, products}]
+ * @param {Date} params.now
+ * @param {Object} params.deps     mêmes dépendances que le moteur de séquences
+ * @param {{remaining?: number, alreadySentToday?: Set<string>, campaigns?: Campaign[]}} [params.options]
+ */
+async function runCampaigns({contacts, clients, now, deps, options = {}}) {
+  const {db, FieldValue, log = console} = deps;
+  const stats = {
+    sent: 0, errors: 0, scanned: 0, skipped: 0, deferredByCap: 0, unsubscribed: 0, active: 0,
+  };
+  const active = activeCampaigns(now, options.campaigns);
+  stats.active = active.length;
+  if (!active.length) return stats;
+
+  let remaining = options.remaining ?? sequences.DEFAULT_DAILY_CAP;
+  const alreadySentToday = options.alreadySentToday || new Set();
+  const recipients = buildRecipients({contacts, clients});
+  const isConfirmedInStore = deps.isConfirmedInStore || (async () => false);
+
+  for (const campaign of active) {
+    for (const recipient of recipients.values()) {
+      stats.scanned++;
+      const {email} = recipient;
+      try {
+        if (recipient.english) {
+          stats.skipped++;
+          continue;
+        }
+        if (campaign.audience === 'non_subscribers' && recipient.owned.has('complet')) {
+          stats.skipped++;
+          continue;
+        }
+        if (alreadySentToday.has(email)) {
+          stats.skipped++; // un autre email marketing part aujourd'hui : ce destinataire sera repris demain
+          continue;
+        }
+
+        const refs = [db.collection('contentEmailsSent').doc(docId(campaign, email))];
+        if (campaign.requires) {
+          refs.push(db.collection('contentEmailsSent').doc(docId({id: campaign.requires}, email)));
+        }
+        const snaps = await db.getAll(...refs);
+        if (snaps[0].exists) continue; // déjà envoyé
+        let hadChallengeAtPromo = false;
+        if (campaign.requires) {
+          if (!snaps[1].exists) {
+            stats.skipped++; // la relance ne concerne que les destinataires de la promotion
+            continue;
+          }
+          hadChallengeAtPromo = snaps[1].data().hasChallenge === true;
+          // A acheté le défi depuis la promotion : pas de relance.
+          if (recipient.owned.has('21jours') && !hadChallengeAtPromo) {
+            stats.skipped++;
+            continue;
+          }
+        }
+
+        if (!recipient.confirmed && !recipient.isClient && !(await isConfirmedInStore(email))) {
+          stats.skipped++;
+          continue;
+        }
+        if (remaining <= 0) {
+          stats.deferredByCap++;
+          continue;
+        }
+        const unsub = await deps.createUnsubscribeContext(email);
+        if (!unsub) {
+          stats.unsubscribed++;
+          continue;
+        }
+
+        const firstName = escapeHtml(recipient.firstName);
+        const hasChallenge = recipient.owned.has('21jours');
+        const content = campaign.content({firstName, hasChallenge});
+        const message = sequences.renderMessage(
+            content,
+            {campaign: campaign.utmCampaign, contentId: campaign.id, unsubscribeUrl: unsub.unsubscribeUrl, firstName},
+        );
+        const html = deps.renderTemplate('marketing-message', {...message.templateVars, firstName});
+        const text = sequences.appendFooterText(message.text, unsub.unsubscribeUrl);
+        await deps.sendEmail(email, message.subject, html, text, unsub.headers);
+        await db.collection('contentEmailsSent').doc(docId(campaign, email)).set({
+          email,
+          type: 'marketing_campaign',
+          campaign: campaign.id,
+          hasChallenge,
+          sentAt: FieldValue.serverTimestamp(),
+        });
+        alreadySentToday.add(email);
+        remaining--;
+        stats.sent++;
+        log.log(`✅ Campagne ${campaign.id} envoyée à ${email}`);
+      } catch (error) {
+        stats.errors++;
+        log.error(`❌ Campagne ${campaign.id} : erreur pour ${email}: ${error.message}`);
+      }
+    }
+  }
+  return stats;
+}
+
+module.exports = {
+  CAMPAIGNS,
+  CAMPAIGN_CATCH_UP_DAYS,
+  MY_PRACTICE_CALM_URL,
+  activeCampaigns,
+  buildRecipients,
+  runCampaigns,
+  wishes,
+  promo,
+  reminder,
+};

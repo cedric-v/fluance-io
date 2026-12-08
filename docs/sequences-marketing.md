@@ -257,6 +257,10 @@ inclus » n'aurait rien à lancer.
 4. **Mesurer** avant de généraliser : taux de démarrage du défi par les abonnés et rétention à 60 jours (voir
    l'entonnoir ci-dessous).
 
+## Campagnes ponctuelles
+
+Envois à date fixe (voeux, promotion de saison) : voir `docs/campagnes.md`.
+
 ## Suivi de l'entonnoir (digest mensuel)
 
 Le digest mensuel (`sendBlogLeadsMonthlyDigest`, le 1er du mois à 08:00, aucune tâche planifiée en plus) contient
