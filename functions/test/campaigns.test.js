@@ -3,7 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  CAMPAIGNS, CAMPAIGN_DAILY_TOTAL_LIMIT, activeCampaigns, buildRecipients, runCampaigns, wishes, promo, reminder, dailyReport,
+  CAMPAIGNS, CAMPAIGN_DAILY_TOTAL_LIMIT, activeCampaigns, buildRecipients, runCampaigns,
+  wishes, promo, reminder, dailyReport,
 } = require('../services/campaigns');
 
 function fakeDb(initial = {}) {
