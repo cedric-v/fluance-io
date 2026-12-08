@@ -723,6 +723,19 @@
   })();
 </script>
 
+<!-- Origine de la visite (UTM des emails/campagnes), mémorisée le temps de la session pour rattacher un achat à sa campagne -->
+<script>
+  (function () {
+    try {
+      var params = new URLSearchParams(window.location.search);
+      var keys = ['utm_source', 'utm_medium', 'utm_campaign', 'utm_content'];
+      var found = {};
+      keys.forEach(function (k) { var v = params.get(k); if (v) found[k] = v.slice(0, 100); });
+      if (Object.keys(found).length) sessionStorage.setItem('fluance_attribution', JSON.stringify(found));
+    } catch (e) { /* stockage indisponible : on ignore */ }
+  })();
+</script>
+
 <!-- Scripts de paiement Stripe (chargé uniquement sur les pages de vente) -->
 {% if page.url and (
   page.url.includes('/cours-en-ligne/21-jours-mouvement/') or

@@ -201,6 +201,10 @@ simple demande (sous-collection `practiceLog` + champ `favorites`).
   `src/assets/js/practice-logic.mjs`, testée par `functions/test/practiceCompanion.test.js` (avec des invariants
   sur `practices.json` : chaque besoin a au moins une pratique gratuite, ids uniques, vidéos/contenus renseignés).
 
+> **Défi 21 jours et abonnés (décision 2026-12)** : les abonnés Illimité accèdent aux pratiques du défi sans le
+> cadre quotidien (pas de produit `21jours`). Évolution possible (bouton de réclamation, emails) : voir
+> `docs/sequences-marketing.md`.
+
 ### Accès complet des abonnés Ma pratique (Option A)
 
 - Le produit interne de l'abonnement est **`complet`**. Un abonné `complet` accède à **tous**

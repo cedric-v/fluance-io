@@ -55,6 +55,7 @@ const {ensureStripePrice} = require('./services/stripePrices');
 const {nextRdvClarteDate, buildRdvClarteIcs, TIMEZONE} = require('./services/rdvClarte');
 const freeAccountLogic = require('./services/freeAccount');
 const {isOnlineReminderDue} = require('./services/cartAbandonment');
+const funnelReport = require('./services/funnelReport');
 const {
   getInvoiceSubscriptionId,
   getInvoicePaymentIntentId,
@@ -2656,6 +2657,21 @@ exports.webhookStripe = onRequest(
       // Gérer les événements de paiement réussi
       if (event.type === 'checkout.session.completed' || event.type === 'payment_intent.succeeded') {
         const session = event.data.object;
+
+        // Entonnoir marketing : on garde une trace légère de chaque achat en ligne (idempotent).
+        if (event.type === 'checkout.session.completed') {
+          try {
+            const purchase = funnelReport.buildPurchaseRecord(session);
+            if (purchase) {
+              await db.collection('funnel_purchases').doc(session.id).set({
+                ...purchase,
+                createdAt: FieldValue.serverTimestamp(),
+              }, {merge: true});
+            }
+          } catch (funnelError) {
+            console.error('Error recording funnel purchase (non bloquant):', funnelError.message);
+          }
+        }
         // Les réservations de cours et achats de pass sont confirmés directement
         // par le PaymentIntent (Stripe Elements), sans passer par une Checkout Session.
         const isCourseBookingOrPass =
@@ -4203,7 +4219,10 @@ exports.createStripeCheckoutSession = onCall(
       ],
     },
     async (request) => {
-      const {product, variant, locale = 'fr', includeSosDos = false, email = null, firstName = null, lastName = null} = request.data;
+      const {
+        product, variant, locale = 'fr', includeSosDos = false, email = null, firstName = null, lastName = null,
+        attribution = null,
+      } = request.data;
 
       // Valider les paramètres
       const VALID_PRODUCTS = [
@@ -4318,6 +4337,8 @@ exports.createStripeCheckoutSession = onCall(
           locale: locale === 'en' ? 'en' : 'fr',
         };
         if (variant) metadata.variant = variant;
+        // Origine de la visite (UTM des emails / campagnes) : permet de rattacher l'achat à une campagne.
+        Object.assign(metadata, funnelReport.sanitizeAttribution(attribution));
         if (includeSosDos) metadata.includeSosDos = 'true';
         if (email) metadata.email = email;
         if (firstName) metadata.firstName = firstName;
@@ -10561,6 +10582,28 @@ exports.sendBlogLeadsIssueReport = onSchedule(
 );
 
 /**
+ * Données de l'entonnoir marketing sur `days` jours (lectures bornées à la fenêtre).
+ */
+async function collectFunnelStats(now, days) {
+  const sinceTs = Timestamp.fromDate(new Date(now.getTime() - days * 24 * 60 * 60 * 1000));
+  const [confirmationsSnap, sendsSnap, purchasesSnap] = await Promise.all([
+    db.collection('newsletterConfirmations').where('createdAt', '>=', sinceTs).get(),
+    db.collection('contentEmailsSent').where('sentAt', '>=', sinceTs).get(),
+    db.collection('funnel_purchases').where('createdAt', '>=', sinceTs).get(),
+  ]);
+  return funnelReport.buildFunnel({
+    confirmations: confirmationsSnap.docs.map((d) => {
+      const data = d.data();
+      return {sourceOptin: data.sourceOptin || data.siteSource || data.blogSource || '', confirmed: data.confirmed === true};
+    }),
+    sends: sendsSnap.docs
+        .map((d) => d.data())
+        .filter((d) => d.type === 'marketing_sequence' || d.type === 'client_offer'),
+    purchases: purchasesSnap.docs.map((d) => d.data()),
+  });
+}
+
+/**
  * Digest mensuel des leads blogs (8h le 1er de chaque mois, Europe/Zurich).
  * Resume complet des 30 derniers jours, envoye systematiquement.
  */
@@ -10590,6 +10633,17 @@ exports.sendBlogLeadsMonthlyDigest = onSchedule(
 
       const title = 'Digest mensuel leads blogs (30 derniers jours)';
 
+      // Entonnoir marketing (non bloquant : le digest part même si le calcul échoue)
+      let funnelHtml = '';
+      let funnelText = '';
+      try {
+        const funnel = await collectFunnelStats(now, 30);
+        funnelHtml = funnelReport.formatFunnelHtml(funnel);
+        funnelText = funnelReport.formatFunnelText(funnel);
+      } catch (funnelError) {
+        console.error('Funnel stats unavailable for monthly digest:', funnelError.message);
+      }
+
       let sent = false;
       let sendError = null;
       try {
@@ -10605,7 +10659,7 @@ exports.sendBlogLeadsMonthlyDigest = onSchedule(
               warnings,
               introLabel: 'des 30 derniers jours',
               footerLinks: buildOpsFooterLinks('sendBlogLeadsMonthlyDigest'),
-            }),
+            }) + funnelHtml,
             formatOpsDigestText({
               title,
               dateLabel,
@@ -10614,7 +10668,7 @@ exports.sendBlogLeadsMonthlyDigest = onSchedule(
               pendingTotal,
               warnings,
               footerLinks: buildOpsFooterLinks('sendBlogLeadsMonthlyDigest'),
-            }),
+            }) + (funnelText ? `\n\n${funnelText}` : ''),
             mailjetApiKey,
             mailjetApiSecret,
             'support@actu.fluance.io',
@@ -10672,6 +10726,7 @@ exports.cleanupOpsJournals = onSchedule(
         {collection: 'journal_formulaires_contact', field: 'createdAt', days: 180},
         {collection: 'journal_alertes_ops', field: 'sent_at', days: 180},
         {collection: 'digest_ops_history', field: 'sent_at', days: 365},
+        {collection: 'funnel_purchases', field: 'createdAt', days: 400},
       ];
 
       for (const {collection, field, days} of retentionPolicies) {
