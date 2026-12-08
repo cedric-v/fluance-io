@@ -217,6 +217,9 @@ function calculatePriceWithDiscount(originalAmount, pricingOption, partnerCode =
   };
 }
 
+/** Statuts de réservation dont le paiement peut être repris (en attente ou paiement échoué). */
+const RESUMABLE_BOOKING_STATUSES = [BOOKING_STATUS.PENDING, 'payment_failed'];
+
 /** Âge (heures) au-delà duquel une réservation jamais payée expire (après les relances 1 h / 20 h). */
 const PENDING_EXPIRY_HOURS = 48;
 
@@ -249,7 +252,7 @@ const RESUMABLE_PAYMENT_STATUSES = ['requires_payment_method', 'requires_confirm
  * @returns {Promise<Object|null>} résultat à renvoyer au client, ou null
  */
 async function findResumablePayment(existing, stripe, pricingOption) {
-  if (!existing || existing.status !== BOOKING_STATUS.PENDING || !stripe) return null;
+  if (!existing || !RESUMABLE_BOOKING_STATUSES.includes(existing.status) || !stripe) return null;
   if (!existing.stripeClientSecret || !existing.stripePaymentIntentId) return null;
   if (existing.pricingOption !== pricingOption) return null;
   try {
@@ -270,6 +273,35 @@ async function findResumablePayment(existing, stripe, pricingOption) {
     stripeCustomerId: existing.stripeCustomerId,
     stripeSubscriptionId: existing.stripeSubscriptionId,
     message: 'Reprenez le paiement pour confirmer la réservation.',
+  };
+}
+
+/**
+ * Données nécessaires pour rouvrir le paiement d'une réservation (lien « Finaliser ma réservation »).
+ * L'identifiant de réservation (aléatoire, 20 caractères) fait office de jeton ; la réponse ne contient
+ * que de quoi payer (pas d'email ni de coordonnées).
+ *
+ * @param {Object} db
+ * @param {Object} stripe
+ * @param {string} bookingId
+ * @returns {Promise<Object|null>} null si la réservation n'existe pas ou n'est pas reprenable
+ */
+async function getResumablePaymentByBookingId(db, stripe, bookingId) {
+  if (!bookingId || typeof bookingId !== 'string' || !/^[A-Za-z0-9]{10,40}$/.test(bookingId)) return null;
+  const doc = await db.collection('bookings').doc(bookingId).get();
+  if (!doc.exists) return null;
+  const booking = {...doc.data(), bookingId: doc.id};
+  const resumed = await findResumablePayment(booking, stripe, booking.pricingOption);
+  if (!resumed) return null;
+  return {
+    bookingId: doc.id,
+    clientSecret: resumed.clientSecret,
+    courseId: booking.courseId || null,
+    courseName: booking.courseName || 'Cours Fluance',
+    courseDate: booking.courseDate || '',
+    courseTime: booking.courseTime || '',
+    amount: booking.amount || 0,
+    locale: booking.locale === 'en' ? 'en' : 'fr',
   };
 }
 
@@ -1375,6 +1407,8 @@ module.exports = {
   getCourseAvailability,
   processBooking,
   findResumablePayment,
+  getResumablePaymentByBookingId,
+
   isStalePendingBooking,
   PENDING_EXPIRY_HOURS,
   confirmBookingPayment,

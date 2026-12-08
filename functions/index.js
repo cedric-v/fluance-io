@@ -13165,6 +13165,39 @@ exports.getCourseStatus = onRequest(
 );
 
 /**
+ * Reprise du paiement d'une réservation abandonnée (lien « Finaliser ma réservation » des emails de
+ * relance). Renvoie le secret client du paiement tant qu'il peut encore être finalisé.
+ */
+exports.getPendingPayment = onRequest(
+    {
+      region: 'europe-west1',
+      cors: ALLOWED_WEB_ORIGINS,
+      secrets: ['STRIPE_SECRET_KEY'],
+    },
+    async (req, res) => {
+      if (!bookingService) {
+        return res.status(500).json({error: 'Booking service not available'});
+      }
+      const ipLimit = await checkRateLimit(`ip:${getClientIp(req)}`, 'getPendingPayment', 30, 3600);
+      if (ipLimit.limited) {
+        return res.status(429).json({error: 'Too many requests'});
+      }
+      try {
+        const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
+        const payment = await bookingService.getResumablePaymentByBookingId(
+            db, stripe, String(req.query.bookingId || ''));
+        if (!payment) {
+          return res.status(404).json({error: 'NOT_RESUMABLE'});
+        }
+        return res.json({success: true, ...payment});
+      } catch (error) {
+        console.error('Error getting pending payment:', error);
+        return res.status(500).json({error: 'Internal error'});
+      }
+    },
+);
+
+/**
  * Cache mémoire court pour les listes de cours disponibles.
  * Le frontend interroge getAvailableCourses toutes les 30 s ; la disponibilité
  * change rarement en deçà de cette fenêtre. Ce cache évite de re-solliciter
