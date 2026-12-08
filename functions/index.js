@@ -54,6 +54,7 @@ const {listAllMailjetContacts} = require('./services/mailjetContacts');
 const {ensureStripePrice} = require('./services/stripePrices');
 const {nextRdvClarteDate, buildRdvClarteIcs, TIMEZONE} = require('./services/rdvClarte');
 const freeAccountLogic = require('./services/freeAccount');
+const {isOnlineReminderDue} = require('./services/cartAbandonment');
 const {
   getInvoiceSubscriptionId,
   getInvoicePaymentIntentId,
@@ -12406,14 +12407,16 @@ async function sendTrialFollowUpsLogic() {
 exports.sendCartAbandonmentEmails = onSchedule(
     {
       ...SCHEDULED_FUNCTION_RUNTIME,
-      // Toutes les 2 h (au lieu de 1 h).
+      // Toutes les 6 h (au lieu de 2 h, puis 1 h avant).
       // Chaque tick coute ~21 vCPU-s d'instance (demarrage a froid + fenetre
       // de scale-down) pour ~0,7 s de travail reel: le CPU est un cout par
-      // invocation. Les seuils de relance (2 h et 20 h) restent garantis:
-      // avec une grille de 2 h, la relance 1 part dans [2 h, 4 h[ et la
-      // relance 2 dans [20 h, 22 h[, donc toujours avant l'expiration de la
-      // session Stripe a 24 h.
-      schedule: 'every 2 hours',
+      // invocation. Avec peu de reservations, une cadence de 6 h suffit :
+      //   - la relance (une seule par reservation) part entre 1 h et 7 h
+      //     apres l'abandon ;
+      //   - l'expiration des reservations impayees (48 h) a lieu entre 48 h
+      //     et 54 h, sans importance fonctionnelle ;
+      //   - ~120 ticks/mois (~2 500 vCPU-s) au lieu de ~360 (~7 500 vCPU-s).
+      schedule: 'every 6 hours',
       timeZone: 'Europe/Zurich',
       secrets: ['MAILJET_API_KEY', 'MAILJET_API_SECRET', 'ADMIN_EMAIL', 'STRIPE_SECRET_KEY'],
       region: 'europe-west1',
@@ -12568,8 +12571,9 @@ exports.sendCartAbandonmentEmails = onSchedule(
         }
 
         // 3. Paniers abandonnés produits en ligne (21 jours)
-        // Relance 1 : ~2h après création de la session · Relance 2 : ~20h
-        // (avant expiration de la session Stripe à ~24h).
+        // Relance 1 : dès 2 h après création de la session · Relance 2 : dès 12 h
+        // (la fonction tourne toutes les 6 h : relance 2 dans [12 h, 18 h[, avant
+        // l'expiration de la session Stripe à 24 h, voir services/cartAbandonment.js).
         const abandonedCheckouts = await db.collection('abandonedCheckouts')
             .where('status', '==', 'pending')
             .get();
@@ -12596,13 +12600,7 @@ exports.sendCartAbandonmentEmails = onSchedule(
           }
 
           const remindersSent = record.remindersSent || 0;
-          let shouldSend = false;
-          if (remindersSent === 0 && hoursSinceCreation >= 2) {
-            shouldSend = true;
-          } else if (remindersSent === 1 && hoursSinceCreation >= 20) {
-            shouldSend = true;
-          }
-          if (!shouldSend) continue;
+          if (!isOnlineReminderDue(remindersSent, hoursSinceCreation)) continue;
 
           try {
             await sendOnlineCartAbandonmentEmail(
