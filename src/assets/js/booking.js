@@ -346,6 +346,58 @@
 
     // Écouter les événements du formulaire
     setupFormListeners();
+
+    // Lien « Finaliser ma réservation » (email de relance) : rouvrir directement le paiement
+    resumePendingPaymentFromUrl();
+  }
+
+  /**
+   * ?booking=<id>&retry=true : rouvre directement le formulaire de paiement de la réservation
+   * abandonnée, sans ressaisie. Si le paiement n'est plus reprenable, on retombe sur la liste des cours.
+   */
+  async function resumePendingPaymentFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const bookingId = params.get('booking');
+    if (!bookingId || params.get('retry') !== 'true') return;
+
+    // Ne pas rejouer la reprise si la page est rechargée ou si l'on revient en arrière
+    const url = new URL(window.location.href);
+    url.searchParams.delete('booking');
+    url.searchParams.delete('retry');
+    window.history.replaceState({}, '', url.pathname + (url.search || '') + url.hash);
+
+    const modal = document.getElementById('booking-modal');
+    if (!modal) return;
+    const content = modal.querySelector('.modal-content') || modal.querySelector('> div > div');
+    modal.classList.remove('hidden');
+    modal.classList.add('flex');
+    document.body.style.overflow = 'hidden';
+    if (content) {
+      content.innerHTML = '<div class="p-6 text-center text-[#3E3A35]">' +
+        (currentLocale === 'en' ? 'Reopening your payment…' : 'Réouverture de votre paiement…') + '</div>';
+    }
+
+    try {
+      const response = await fetch(
+        `${CONFIG.API_BASE_URL}/getPendingPayment?bookingId=${encodeURIComponent(bookingId)}`
+      );
+      if (!response.ok) throw new Error('not resumable');
+      const payment = await response.json();
+      if (!payment.clientSecret) throw new Error('no secret');
+      if (!stripe) initStripe();
+      await handleStripePayment(payment.clientSecret, {bookingId: payment.bookingId}, '', true);
+    } catch (error) {
+      console.warn('Payment cannot be resumed:', error.message);
+      if (content) {
+        content.innerHTML = '<div class="p-6 text-center space-y-4">' +
+          '<p class="text-[#3E3A35]">' + (currentLocale === 'en'
+            ? 'This booking can no longer be completed from this link. Please choose your course again.'
+            : 'Cette réservation ne peut plus être finalisée depuis ce lien. Merci de choisir à nouveau votre cours.') +
+          '</p><button data-close-modal class="btn-primary">' +
+          (currentLocale === 'en' ? 'Close' : 'Fermer') + '</button></div>';
+        setupStepListeners();
+      }
+    }
   }
 
   /**
