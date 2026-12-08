@@ -212,6 +212,8 @@ eleventyExcludeFromCollections: true
         let target = '2pratiques';
         if (redirectParam === 'stages' || sourceOptin === 'stages') {
           target = 'stages';
+        } else if (redirectParam === 'inscription_gratuite' || sourceOptin === 'inscription_gratuite') {
+          target = 'inscription_gratuite';
         } else if (sourceOptin && sourceOptin.includes('5joursofferts')) {
           target = '5joursofferts';
         } else if (redirectParam === 'achat21' || sourceOptin === 'achat21') {
@@ -239,6 +241,11 @@ eleventyExcludeFromCollections: true
           successSubtext.textContent = 'You will be notified first as soon as upcoming workshops are announced in your region.';
           successCta.href = '/en/presentiel/prochains-stages/';
           successCtaText.textContent = 'Back to workshops page';
+        } else if (target === 'inscription_gratuite' && successSubtext && successCta && successCtaText) {
+          if (successDescription) successDescription.textContent = 'Your email is confirmed: your My Practice account is verified.';
+          successSubtext.textContent = 'Find your practices:';
+          successCta.href = '/en/my-practice/';
+          successCtaText.textContent = 'Open My Practice';
         } else if (target === '5joursofferts' && successSubtext && successCta && successCtaText) {
           successSubtext.textContent = 'Access day 1 of your 5 free practices now:';
           successCta.href = '/en/cours-en-ligne/5jours/j1/';

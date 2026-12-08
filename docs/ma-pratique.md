@@ -180,6 +180,27 @@ simple demande (sous-collection `practiceLog` + champ `favorites`).
 - **Amélioration possible** : vérification d'email / double opt-in avant accès complet
   (aujourd'hui le compte est actif immédiatement ; le contenu gratuit est déjà public).
 
+### Essai gratuit, devise et compte gratuit (2026-12)
+
+- **Essai de 14 jours** : `createStripeCheckoutSession` ajoute `trial_period_days: 14` au produit `complet`.
+  Stripe **demande un moyen de paiement** (carte, Link, PayPal, Amazon Pay) mais ne prélève rien pendant l'essai ;
+  la résiliation en 1 clic avant la fin évite tout paiement. La page de vente l'explique en clair.
+- **Devise** : les prix sont en **CHF** uniquement. Le paiement en € est converti par la banque / PayPal ; aucune
+  équivalence chiffrée n'est affichée (le taux varie).
+- **Compte gratuit** (`createFreeAccount`) : crée le compte Auth, le profil Firestore et le contact Mailjet
+  (`source_optin` fusionné avec `inscription_gratuite`, `date_optin` **conservée** si elle existe, un client n'est
+  jamais rétrogradé en prospect : voir `functions/services/freeAccount.js`). Un email de **vérification
+  d'adresse** est envoyé (jeton `newsletterConfirmations`, `sourceOptin: inscription_gratuite`) ; la confirmation
+  (`/confirm?...&redirect=inscription_gratuite`) passe `emailVerified: true` sur le compte Auth et le profil. L'accès
+  aux pratiques gratuites n'est **pas** bloqué en attendant.
+- **Séquence `free_account`** (voir `docs/sequences-marketing.md`) : J+1 première pratique, J+4 routine/rappels,
+  J+10 et J+24 passage à Fluance Illimité (ces deux étapes exigent l'adresse confirmée).
+- **Ton** : l'application et les rappels sont au **vouvoiement** (comme le site) ; un test échoue si du tutoiement
+  réapparaît dans `practice-companion.mjs` ou `ma-pratique.njk`.
+- **Tests du compagnon** : la logique pure (`recommendationsFor`, `escapeHtml`) est dans
+  `src/assets/js/practice-logic.mjs`, testée par `functions/test/practiceCompanion.test.js` (avec des invariants
+  sur `practices.json` : chaque besoin a au moins une pratique gratuite, ids uniques, vidéos/contenus renseignés).
+
 ### Accès complet des abonnés Ma pratique (Option A)
 
 - Le produit interne de l'abonnement est **`complet`**. Un abonné `complet` accède à **tous**

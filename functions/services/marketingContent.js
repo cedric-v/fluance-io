@@ -20,6 +20,7 @@ const URLS = {
   coachingPro: 'https://cedricv.com/accompagnement/individuel/',
   rdvClarte: 'https://cedricv.com/rdv/clarte/',
   community: 'https://fluance.io/fr/#reseaux-sociaux',
+  myPractice: 'https://fluance.io/ma-pratique/',
 };
 
 /**
@@ -168,7 +169,7 @@ function unlimitedIntro({firstName}) {
         'Il existe une façon plus progressive de pratiquer.',
       '<strong>Fluance Illimité</strong> donne accès à l\'approche Fluance complète en ligne : ' +
         'des pratiques courtes de mouvement, de souffle et de jeu, avec de nouvelles ' +
-        'pratiques chaque semaine.',
+        'pratiques chaque semaine. Les pratiques du défi des 21 jours y sont incluses.',
       '<strong>Les 14 premiers jours sont offerts</strong> : vous testez, puis vous décidez ' +
         'si vous continuez.',
     ],
@@ -419,6 +420,75 @@ const OFFER_CONTENT = {
   }),
 };
 
+// ---------------------------------------------------------------------------
+// Comptes gratuits « Ma pratique » (activation puis passage à Fluance Illimité)
+// ---------------------------------------------------------------------------
+
+function freeFirstPractice({firstName}) {
+  return {
+    subject: withName(firstName, 'votre première pratique vous attend'),
+    preheader: 'Choisissez selon votre état du moment, 3 à 15 minutes.',
+    title: 'Votre espace Ma pratique est prêt',
+    paragraphs: [
+      'Votre compte est créé. Dans <strong>Ma pratique</strong>, vous choisissez ce dont vous avez ' +
+        'besoin (tendu, fatigué, mentalement chargé, envie de bouger) et une pratique courte vous est proposée.',
+      'Si vous n\'avez que quelques minutes, c\'est suffisant : commencez par une seule pratique aujourd\'hui.',
+    ],
+    ctaLabel: 'Choisir ma pratique du jour',
+    ctaUrl: URLS.myPractice,
+    signature: SIGNATURE,
+  };
+}
+
+function freeRoutine({firstName}) {
+  return {
+    subject: withName(firstName, 'installer un rendez-vous avec vous-même'),
+    preheader: 'Favoris, historique et rappels de pratique.',
+    title: 'Faire de la pratique un rendez-vous',
+    paragraphs: [
+      'Ce qui aide le plus, c\'est la régularité plutôt que la durée. Dans Ma pratique, vous pouvez ' +
+        'garder vos pratiques préférées en favoris et recevoir un rappel par email à l\'heure qui vous convient.',
+      'Quelques minutes, au même moment de la journée, suffisent pour que cela devienne un repère.',
+    ],
+    ctaLabel: 'Ouvrir Ma pratique',
+    ctaUrl: URLS.myPractice,
+    signature: SIGNATURE,
+  };
+}
+
+function freeUpgradeIntro({firstName}) {
+  return {
+    subject: withName(firstName, 'toutes les pratiques, 14 jours offerts'),
+    preheader: 'Fluance Illimité : l\'approche complète en ligne.',
+    title: 'Aller plus loin avec Fluance Illimité',
+    paragraphs: [
+      'Vous avez découvert les premières pratiques gratuites. <strong>Fluance Illimité</strong> ouvre toute la ' +
+        'bibliothèque : parcours, nouvelles pratiques chaque semaine et le défi des 21 jours, inclus.',
+      '<strong>Les 14 premiers jours sont offerts.</strong> Un moyen de paiement est demandé pour démarrer, ' +
+        'rien n\'est prélevé pendant l\'essai, et vous résiliez en 1 clic avant la fin si cela ne vous convient pas.',
+    ],
+    ctaLabel: 'Essayer 14 jours offerts',
+    ctaUrl: URLS.unlimited,
+    signature: SIGNATURE,
+  };
+}
+
+function freeUpgradeLast({firstName}) {
+  return {
+    subject: withName(firstName, 'un dernier mot sur Fluance Illimité'),
+    preheader: 'Si le moment est bon, la porte est ouverte.',
+    title: 'Un dernier mot',
+    paragraphs: [
+      'Vous pouvez très bien continuer avec les pratiques gratuites. Si l\'envie de varier ou de suivre ' +
+        'un parcours guidé se fait sentir, <strong>Fluance Illimité</strong> est là, 14 jours offerts.',
+      'Et si vous préférez un cadre quotidien, le défi des 21 jours est inclus dans l\'abonnement.',
+    ],
+    ctaLabel: 'Découvrir Fluance Illimité',
+    ctaUrl: URLS.unlimited,
+    signature: SIGNATURE,
+  };
+}
+
 const CONTENT = {
   'five-days-invite': fiveDaysInvite,
   'five-days-reminder': fiveDaysReminder,
@@ -433,6 +503,10 @@ const CONTENT = {
   'blog-value': blogValue,
   'blog-five-days-reminder': blogFiveDaysReminder,
   'pro-intro': proIntro,
+  'free-first-practice': freeFirstPractice,
+  'free-routine': freeRoutine,
+  'free-upgrade-intro': freeUpgradeIntro,
+  'free-upgrade-last': freeUpgradeLast,
 };
 
 module.exports = {CONTENT, OFFER_CONTENT, POST_CHALLENGE, URLS, withUtm, withName, BLOG_THEMES};

@@ -163,7 +163,8 @@ test('offre : délai après achat et écart entre deux offres', () => {
 test('Illimité et défi 21 jours sont complémentaires : l\'un est proposé à qui a l\'autre', () => {
   const today = d('2026-12-08');
   const base = {proposed: new Set(), lastPurchaseAt: d('2026-10-01'), lastSentAt: null, today};
-  assert.equal(pickNextOffer({owned: new Set(['complet']), ...base}).offer.id, '21jours');
+  // Illimité inclut le défi 21 jours : on ne le revend pas à un abonné.
+  assert.equal(pickNextOffer({owned: new Set(['complet']), ...base}).offer.id, 'pro');
   assert.equal(pickNextOffer({owned: new Set(['21jours']), ...base}).offer.id, 'complet');
 });
 

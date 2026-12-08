@@ -157,6 +157,23 @@ export default function (eleventyConfig) {
     return list.filter((item) => !item.duplicateOf).length;
   });
 
+  // Répartition des pratiques distinctes par besoin (pour la section « Ce que vous y trouvez »).
+  eleventyConfig.addFilter("practiceNeedStats", function (practices) {
+    const data = practices || { needs: [], practices: [] };
+    const list = (data.practices || []).filter((item) => !item.duplicateOf);
+    return (data.needs || []).map((need) => ({
+      id: need.id,
+      icon: need.icon,
+      label: need.label,
+      count: list.filter((item) => (item.needs || []).includes(need.id)).length
+    }));
+  });
+
+  // Titres des pratiques gratuites (essayables sans abonnement).
+  eleventyConfig.addFilter("freePractices", function (practices) {
+    return ((practices && practices.practices) || []).filter((item) => item.tier === 'free');
+  });
+
   eleventyConfig.addFilter("canonicalUrl", function (url) {
     if (!url || url === '.' || url === './') return '/';
 
@@ -417,45 +434,41 @@ export default function (eleventyConfig) {
 
       if (pagePath.includes('/decouvrir-ma-pratique/') ||
           pagePath.includes('/discover-my-practice/')) {
-        courseSchema.name = pageLocale === 'fr' ? "Fluance Illimité" : "Fluance Unlimited";
-        courseSchema.description = pageLocale === 'fr'
-          ? "L'approche Fluance complète en ligne : accès à toutes les pratiques (approche complète, 21 jours, Dos & nuques). Abonnement mensuel ou annuel, 14 jours offerts."
-          : "The complete Fluance approach online: access to all practices. Monthly or annual plan, 14 days free.";
-        courseSchema.courseCode = "FLUANCE-ILLIMITE";
-        courseSchema.educationalLevel = "all";
-        courseSchema.image = `${baseUrl}/assets/img/cedric-bord-mer.jpg`;
-        courseSchema.offers = [
-          {
-            "@type": "Offer",
-            "name": pageLocale === 'fr' ? "Abonnement mensuel" : "Monthly subscription",
-            "price": "14.90",
+        // Abonnement = produit (pas un cours daté) : Product + Offers avec
+        // UnitPriceSpecification (billingDuration) et marque/vendeur explicites.
+        const isFr = pageLocale === 'fr';
+        const subscriptionOffer = (name, price, duration) => ({
+          "@type": "Offer",
+          "name": name,
+          "price": price,
+          "priceCurrency": "CHF",
+          "availability": "https://schema.org/InStock",
+          "url": pageUrl,
+          "seller": { "@id": `${baseUrl}/#organization` },
+          "priceSpecification": {
+            "@type": "UnitPriceSpecification",
+            "price": price,
             "priceCurrency": "CHF",
-            "availability": "https://schema.org/InStock",
-            "url": pageUrl,
-            // `billingIncrement` n'existe pas sur Offer (schema.org) : la
-            // périodicité se décrit dans un `UnitPriceSpecification`.
-            "priceSpecification": {
-              "@type": "UnitPriceSpecification",
-              "price": "14.90",
-              "priceCurrency": "CHF",
-              "billingDuration": "P1M"
-            }
-          },
-          {
-            "@type": "Offer",
-            "name": pageLocale === 'fr' ? "Abonnement annuel" : "Annual subscription",
-            "price": "119.00",
-            "priceCurrency": "CHF",
-            "availability": "https://schema.org/InStock",
-            "url": pageUrl,
-            "priceSpecification": {
-              "@type": "UnitPriceSpecification",
-              "price": "119.00",
-              "priceCurrency": "CHF",
-              "billingDuration": "P1Y"
-            }
+            "billingDuration": duration,
+            "unitCode": duration === 'P1Y' ? 'ANN' : 'MON'
           }
-        ];
+        });
+        courseSchema = {
+          "@context": "https://schema.org",
+          "@type": "Product",
+          "name": isFr ? "Fluance Illimité" : "Fluance Unlimited",
+          "description": isFr
+            ? "L'approche Fluance complète en ligne : accès à toutes les pratiques de mouvement, de souffle et de jeu. Abonnement mensuel ou annuel, 14 jours offerts."
+            : "The complete Fluance approach online: access to all movement, breath and play practices. Monthly or annual plan, 14 days free.",
+          "sku": "FLUANCE-ILLIMITE",
+          "image": `${baseUrl}/assets/img/cedric-bord-mer.jpg`,
+          "brand": { "@type": "Brand", "name": "Fluance" },
+          "url": pageUrl,
+          "offers": [
+            subscriptionOffer(isFr ? "Abonnement mensuel" : "Monthly subscription", "14.90", "P1M"),
+            subscriptionOffer(isFr ? "Abonnement annuel" : "Annual subscription", "119.00", "P1Y")
+          ]
+        };
       }
 
       schemas.push(courseSchema);
@@ -726,7 +739,8 @@ export default function (eleventyConfig) {
     "src/assets/js/protected-content.js": "assets/js/protected-content.js",
     "src/assets/js/agent-tools.js": "assets/js/agent-tools.js",
     "src/assets/js/firebase-auth.mjs": "assets/js/firebase-auth.mjs",
-    "src/assets/js/practice-companion.mjs": "assets/js/practice-companion.mjs"
+    "src/assets/js/practice-companion.mjs": "assets/js/practice-companion.mjs",
+    "src/assets/js/practice-logic.mjs": "assets/js/practice-logic.mjs"
   });
   eleventyConfig.addPassthroughCopy("src/robots.txt");
   eleventyConfig.addPassthroughCopy("src/llms.txt");

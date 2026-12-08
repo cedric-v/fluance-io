@@ -17,6 +17,8 @@
  * via le shortcode `practiceCatalog`.
  */
 
+import { escapeHtml, recommendationsFor as pickRecommendations } from './practice-logic.mjs';
+
 (function () {
   'use strict';
 
@@ -40,39 +42,39 @@
   const LANG = ((document.documentElement.getAttribute('lang') || 'fr').toLowerCase().startsWith('en')) ? 'en' : 'fr';
   const T = {
     fr: {
-      recommended: 'Pratiques recommandées pour toi',
+      recommended: 'Pratiques recommandées pour vous',
       start: 'Lancer la pratique',
       free: 'Gratuit',
-      premium: 'Inclus dans ton accès',
+      premium: 'Inclus dans votre accès',
       min: 'min',
-      none: 'Aucune pratique n’est encore disponible ici. Reviens bientôt, de nouvelles pratiques arrivent.',
-      playerTitle: 'Ta pratique',
-      thanks: 'Bravo, tu as pris un moment pour toi. 🌿',
+      none: 'Aucune pratique n’est encore disponible ici. Revenez bientôt, de nouvelles pratiques arrivent.',
+      playerTitle: 'Votre pratique',
+      thanks: 'Bravo, vous avez pris un moment pour vous. 🌿',
       upsellTitle: 'Envie d’aller plus loin ?',
-      upsellText: 'Débloque toutes les pratiques Fluance, les parcours guidés et les nouveaux contenus chaque semaine.',
+      upsellText: 'Débloquez toutes les pratiques Fluance, les parcours guidés et les nouveaux contenus chaque semaine.',
       upsellCta: 'Découvrir l’accès complet',
       upsellUrl: '/decouvrir-ma-pratique/#formules',
-      error: 'Impossible de lancer cette pratique pour le moment. Réessaie ou reconnecte-toi.',
+      error: 'Impossible de lancer cette pratique pour le moment. Réessayez ou reconnectez-vous.',
       signupMissing: 'Merci de renseigner un email valide et un mot de passe de 6 caractères minimum.',
-      signupBot: 'Vérification anti-bot en cours ou invalide. Réessaie dans un instant.',
-      signupExists: 'Un compte existe déjà avec cet email. Utilise le lien « Se connecter » ci-dessous.',
-      signupError: 'Impossible de créer le compte pour le moment. Réessaie dans un instant.',
+      signupBot: 'Vérification anti-bot en cours ou invalide. Réessayez dans un instant.',
+      signupExists: 'Un compte existe déjà avec cet email. Utilisez le lien « Se connecter » ci-dessous.',
+      signupError: 'Impossible de créer le compte pour le moment. Réessayez dans un instant.',
       signupLoading: 'Création du compte…',
-      installTitle: 'Avoir Fluance sur ton téléphone',
-      installIntro: 'Comme une application : ouvre Ma pratique d’un seul geste depuis l’écran d’accueil de ton téléphone, en plein écran, sans passer par le navigateur.',
+      installTitle: 'Avoir Fluance sur votre téléphone',
+      installIntro: 'Comme une application : ouvrez Ma pratique d’un seul geste depuis l’écran d’accueil de votre téléphone, en plein écran, sans passer par le navigateur.',
       installNow: 'Installer maintenant',
       installIosTitle: 'Sur iPhone / iPad',
-      installIosSteps: '1. Ouvre cette page dans Safari. 2. Touche le bouton Partager (le carré avec une flèche vers le haut). 3. Fais défiler, touche « Sur l’écran d’accueil », puis « Ajouter ».',
+      installIosSteps: '1. Ouvrez cette page dans Safari. 2. Touchez le bouton Partager (le carré avec une flèche vers le haut). 3. Faites défiler, touchez « Sur l’écran d’accueil », puis « Ajouter ».',
       installAndroidTitle: 'Sur Android',
-      installAndroidSteps: 'Ouvre le menu ⋮ de Chrome (en haut à droite), puis touche « Installer l’application » ou « Ajouter à l’écran d’accueil ».',
-      installAndroidStepsWithButton: 'Touche « Installer maintenant » ci-dessus. Tu peux aussi ouvrir le menu ⋮ de Chrome puis « Installer l’application ».',
+      installAndroidSteps: 'Ouvrez le menu ⋮ de Chrome (en haut à droite), puis touchez « Installer l’application » ou « Ajouter à l’écran d’accueil ».',
+      installAndroidStepsWithButton: 'Touchez « Installer maintenant » ci-dessus. Vous pouvez aussi ouvrir le menu ⋮ de Chrome puis « Installer l’application ».',
       installDesktopTitle: 'Sur ordinateur',
-      installDesktopSteps: 'Ouvre le menu de ton navigateur puis « Installer… », ou clique sur l’icône d’installation dans la barre d’adresse.',
-      installDesktopStepsWithButton: 'Clique sur « Installer maintenant » ci-dessus, ou sur l’icône d’installation dans la barre d’adresse de ton navigateur.',
+      installDesktopSteps: 'Ouvrez le menu de votre navigateur puis « Installer… », ou cliquez sur l’icône d’installation dans la barre d’adresse.',
+      installDesktopStepsWithButton: 'Cliquez sur « Installer maintenant » ci-dessus, ou sur l’icône d’installation dans la barre d’adresse de votre navigateur.',
       installDismiss: 'Plus tard',
-      installFootnote: 'Facultatif : tu peux continuer à utiliser Fluance dans ton navigateur.',
+      installFootnote: 'Facultatif : vous pouvez continuer à utiliser Fluance dans votre navigateur.',
       pushTitle: 'Notifications sur votre téléphone',
-      pushText: 'Recevoir « Un petit moment pour toi ? » directement sur cet appareil, en plus des emails. Vous pouvez les désactiver à tout moment.',
+      pushText: 'Recevoir « Un petit moment pour vous ? » directement sur cet appareil, en plus des emails. Vous pouvez les désactiver à tout moment.',
       pushOn: 'Activées',
       pushOff: 'Désactivées',
       pushEnabled: 'Notifications activées sur cet appareil.',
@@ -80,29 +82,29 @@
       pushDenied: 'Notifications bloquées : autorisez-les dans les réglages de votre navigateur.',
       pushError: 'Impossible d’activer les notifications pour le moment.',
       pushIosInstall: 'Sur iPhone et iPad, ajoutez d’abord Ma pratique Fluance à l’écran d’accueil (voir « Avoir Fluance sur votre téléphone » plus bas), puis revenez ici pour activer les notifications.',
-      gateTitle: 'Crée ton accès pour lancer la pratique',
-      gateText: 'Ta sélection est prête. Crée ton compte gratuit (aucun engagement) et lance la pratique tout de suite.',
-      gateLaunchTitle: 'Crée ton accès pour continuer',
-      gateLaunchText: 'Tu as découvert ta première pratique offerte. Crée ton compte gratuit (aucun engagement) pour lancer les suivantes.',
-      gateFavoriteTitle: 'Crée ton accès pour enregistrer tes favoris',
-      gateFavoriteText: 'Crée ton compte gratuit (aucun engagement) pour sauvegarder tes pratiques préférées.',
-      gateLogTitle: 'Crée ton accès pour garder ton historique',
-      gateLogText: 'Crée ton compte gratuit (aucun engagement) pour enregistrer cette pratique et suivre ton rythme.',
-      firstFreeNote: 'Ta première pratique est offerte, sans compte.',
-      anonNote: 'Première pratique offerte, sans compte. Crée ton accès gratuit pour garder ton historique et tes favoris.',
+      gateTitle: 'Créez votre accès pour lancer la pratique',
+      gateText: 'Votre sélection est prête. Créez votre compte gratuit (aucun engagement) et lancez la pratique tout de suite.',
+      gateLaunchTitle: 'Créez votre accès pour continuer',
+      gateLaunchText: 'Vous avez découvert votre première pratique offerte. Créez votre compte gratuit (aucun engagement) pour lancer les suivantes.',
+      gateFavoriteTitle: 'Créez votre accès pour enregistrer vos favoris',
+      gateFavoriteText: 'Créez votre compte gratuit (aucun engagement) pour sauvegarder vos pratiques préférées.',
+      gateLogTitle: 'Créez votre accès pour garder votre historique',
+      gateLogText: 'Créez votre compte gratuit (aucun engagement) pour enregistrer cette pratique et suivre votre rythme.',
+      firstFreeNote: 'Votre première pratique est offerte, sans compte.',
+      anonNote: 'Première pratique offerte, sans compte. Créez votre accès gratuit pour garder votre historique et vos favoris.',
       trackingTitle: 'Mon suivi',
       stat7: '7 derniers jours',
       stat30: '30 derniers jours',
       statTotal: 'Pratiques au total',
-      favoritesTitle: 'Tes favoris',
-      favoritesEmpty: 'Ajoute une pratique en favori avec ☆ pour la retrouver ici.',
-      historyTitle: 'Ton historique',
-      historyEmpty: 'Tes pratiques terminées apparaîtront ici.',
+      favoritesTitle: 'Vos favoris',
+      favoritesEmpty: 'Ajoutez une pratique en favori avec ☆ pour la retrouver ici.',
+      historyTitle: 'Votre historique',
+      historyEmpty: 'Vos pratiques terminées apparaîtront ici.',
       removeFavorite: 'Retirer des favoris',
       addFavorite: 'Ajouter aux favoris',
       practice: 'Pratiquer',
       notificationsTitle: 'Rappels de pratique',
-      notificationsText: 'Recevoir un petit email « Un petit moment pour toi ? » quand tu n’as pas pratiqué depuis quelques jours. Maximum une fois par semaine. Désactivable à tout moment.',
+      notificationsText: 'Recevoir un petit email « Un petit moment pour vous ? » quand vous n’avez pas pratiqué depuis quelques jours. Maximum une fois par semaine. Désactivable à tout moment.',
       notificationsOn: 'Activés',
       notificationsOff: 'Désactivés',
       notificationsSaved: 'Préférence enregistrée.',
@@ -248,15 +250,6 @@
     } catch (_e) { /* stockage indisponible : on ignore */ }
   }
 
-  function escapeHtml(value) {
-    return String(value == null ? '' : value)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;')
-      .replace(/'/g, '&#39;');
-  }
-
   function localize(obj) {
     if (!obj) return '';
     if (typeof obj === 'string') return obj;
@@ -339,23 +332,7 @@
   // --- Recommandation (règle simple et explicable) ---
 
   function recommendationsFor(needId) {
-    const all = Array.isArray(catalog.practices) ? catalog.practices : [];
-    return all
-      .filter(function (p) { return Array.isArray(p.needs) && p.needs.indexOf(needId) !== -1; })
-      .filter(function (p) {
-        // Doublon gratuit d'une pratique premium déjà accessible → on le masque.
-        if (p.source === 'free' && p.duplicateOf && accessibleProtected.has(p.duplicateOf)) return false;
-        if (p.source === 'free') return true; // gratuit : accessible à tout utilisateur connecté
-        if (p.source === 'protected') return accessibleProtected.has(p.contentId);
-        return false;
-      })
-      .sort(function (a, b) {
-        const pa = a.priority || 0;
-        const pb = b.priority || 0;
-        if (pb !== pa) return pb - pa;
-        return (a.durationMin || 99) - (b.durationMin || 99);
-      })
-      .slice(0, 3);
+    return pickRecommendations(catalog, needId, accessibleProtected);
   }
 
   // --- Rendu ---
