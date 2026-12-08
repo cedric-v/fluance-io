@@ -50,9 +50,9 @@ const SITE_CONFIGS = {
     turnstileSecretEnv: 'TURNSTILE_SECRET_KEY_VIE_EXPLOSIVE',
     finalGiftUrl: 'https://vie-explosive.fr/dl-ressources/',
     leadMagnetSource: 'ressources_vie_explosive',
-    promiseText: 'des ressources offertes et des emails de Fluance autour de l’élan, du changement, de la confiance et du passage à l’action.',
+    promiseText: 'des ressources offertes et des emails de Fluance et de Fluance Pro autour de l’élan, du changement, de la confiance et du passage à l’action.',
     emailIntro:
-      'Vous vous êtes inscrit depuis Vie Explosive pour recevoir vos ressources offertes et rejoindre une relation éditoriale portée par Fluance autour du changement, de la confiance et de l’élan de vie.',
+      'Vous vous êtes inscrit depuis Vie Explosive pour recevoir vos ressources offertes et rejoindre une relation éditoriale portée par Fluance et Fluance Pro autour du changement, de la confiance et de l’élan de vie.',
     interestLabel: 'developpement_personnel',
   },
   'devperso': {
@@ -70,9 +70,9 @@ const SITE_CONFIGS = {
     turnstileSecretEnv: 'TURNSTILE_SECRET_KEY_DEVPERSO',
     finalGiftUrl: 'https://developpementpersonnel.org/telechargez-votre-cadeau-de-bienvenue/',
     leadMagnetSource: 'meilleur_du_developpement_personnel',
-    promiseText: 'votre ressource demandée et des emails de Fluance autour du développement personnel, de la psychologie et de la transformation intérieure.',
+    promiseText: 'votre ressource demandée et des emails de Fluance et de Fluance Pro autour du développement personnel, de la psychologie et de la transformation intérieure.',
     emailIntro:
-      'Vous vous êtes inscrit depuis DéveloppementPersonnel.org pour recevoir votre cadeau de bienvenue et rejoindre une relation éditoriale portée par Fluance autour du développement personnel et de la transformation intérieure.',
+      'Vous vous êtes inscrit depuis DéveloppementPersonnel.org pour recevoir votre cadeau de bienvenue et rejoindre une relation éditoriale portée par Fluance et Fluance Pro autour du développement personnel et de la transformation intérieure.',
     interestLabel: 'developpement_personnel',
   },
   'fluance': {

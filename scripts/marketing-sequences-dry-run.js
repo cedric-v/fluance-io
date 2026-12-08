@@ -14,8 +14,11 @@
 
 const path = require('path');
 const functionsDir = path.join(__dirname, '..', 'functions');
-const admin = require(path.join(functionsDir, 'node_modules', 'firebase-admin'));
-const {getFirestore} = require(path.join(functionsDir, 'node_modules', 'firebase-admin', 'firestore'));
+// Les dépendances vivent dans functions/ : résolution depuis ce dossier (les
+// sous-chemins « firebase-admin/firestore » passent par le champ `exports`).
+const fnRequire = require('module').createRequire(path.join(functionsDir, 'package.json'));
+const admin = fnRequire('firebase-admin');
+const {getFirestore} = fnRequire('firebase-admin/firestore');
 const engine = require(path.join(functionsDir, 'services', 'marketingSequences'));
 const {listAllMailjetContacts} = require(path.join(functionsDir, 'services', 'mailjetContacts'));
 
