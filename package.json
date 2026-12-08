@@ -31,6 +31,7 @@
   "license": "UNLICENSED",
   "private": true,
   "description": "",
+  "homepage": "https://fluance.io",
   "dependencies": {
     "@11ty/eleventy": "^3.1.5",
     "@11ty/eleventy-img": "^7.0.0",
