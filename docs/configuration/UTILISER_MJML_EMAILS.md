@@ -31,11 +31,7 @@ Tous les emails sont maintenant gérés via **MJML**, un framework qui génère 
 
 | Template | Usage | Variables |
 |----------|-------|-----------|
-| `promotion-5jours.mjml` | Promotion 5 jours (J+1) | `firstName` |
-| `relance-5jours.mjml` | Relance 5 jours (J+3) | `firstName` |
-| `promotion-21jours-jour6.mjml` | Jour 6 après 5 jours | `firstName` |
-| `promotion-21jours-relance.mjml` | Relance clôture (J+10, J+8) | `firstName` |
-| `promotion-21jours-final.mjml` | Message final (J+17, J+15, J+22) | `firstName` |
+| `marketing-message.mjml` | Gabarit unique des emails de séquence prospects, post-défi et offres clients (contenu dans `functions/services/marketingContent.js`, voir `docs/sequences-marketing.md`) | `preheader`, `title`, `bodyHtml`, `ctaLabel`, `ctaUrl`, `signature`, `unsubscribeUrl`, `firstName` |
 
 ### Emails de contenu
 

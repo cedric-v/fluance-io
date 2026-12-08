@@ -1,5 +1,10 @@
 # Audit funnels — Blogs + Séquences promotion Fluance
 
+> ## 🔄 Suite — 2026-12-08
+> Nouvel audit : listing Mailjet limité à 10 contacts, CTA `#5jours` cassée, emails perdus (égalité exacte),
+> leads blogs sans séquence, allégations santé non sourcées. **Tout est traité** dans la refonte décrite
+> dans [`../sequences-marketing.md`](../sequences-marketing.md).
+
 > ## ✅ État d'implémentation (2026-08-11)
 > - **Point 1 (fix crash + alerte admin)** : implémenté. `toJsDate()` + migration
 >   sécurisée avec persistance + try/catch par utilisateur + alerte admin

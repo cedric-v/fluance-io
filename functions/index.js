@@ -47,9 +47,12 @@ const auth = getAuth();
 // Import du service d'alertes admin
 const {sendAdminAlert} = require('./services/adminAlerts');
 const blogLeadHub = require('./blogLeadHub');
+const marketingEngine = require('./services/marketingSequences');
+const {listAllMailjetContacts} = require('./services/mailjetContacts');
 
 // Import services nouveaux
 const {ensureStripePrice} = require('./services/stripePrices');
+const freeAccountLogic = require('./services/freeAccount');
 // Rendu des templates HTML d'emails (functions/emails/*.html)
 const {loadEmailTemplate} = require('./services/emailTemplates');
 
@@ -272,51 +275,6 @@ function getStripeMaxPayments(product, variant) {
 // Configuration Stripe (via secrets Firebase - méthode moderne)
 // ⚠️ IMPORTANT : Les secrets sont configurés via Firebase CLI :
 // echo -n "votre_cle" | firebase functions:secrets:set STRIPE_SECRET_KEY
-
-/**
- * Vérifie si une date est exclue (jours fériés où on ne veut pas envoyer d'emails marketing)
- * @param {Date} date - La date à vérifier
- * @returns {boolean} - true si la date est exclue, false sinon
- */
-function isExcludedDate(date) {
-  const month = date.getMonth(); // 0-11 (0 = janvier, 11 = décembre)
-  const day = date.getDate();
-
-  // 25 décembre (Noël)
-  if (month === 11 && day === 25) return true;
-
-  // 26 décembre (Boxing Day)
-  if (month === 11 && day === 26) return true;
-
-  // 31 décembre (Nouvel An - veille)
-  if (month === 11 && day === 31) return true;
-
-  // 1er janvier (Jour de l'An)
-  if (month === 0 && day === 1) return true;
-
-  return false;
-}
-
-/**
- * Calcule la date d'envoi prévue pour un email marketing basé sur la date d'opt-in et le jour
- * @param {Date} optinDate - Date d'inscription (déjà normalisée à minuit)
- * @param {number} currentDay - Jour calculé (currentDay = daysSinceOptin + 1)
- * @returns {Date} - Date d'envoi prévue (normalisée à minuit en heure locale)
- *
- * Exemple : Si opt-in le 22 déc
- * - currentDay = 1 → date prévue = 22 déc (même jour, 0 jours après)
- * - currentDay = 2 → date prévue = 23 déc (1 jour après)
- * - currentDay = 4 → date prévue = 25 déc (3 jours après)
- */
-function getScheduledEmailDate(optinDate, currentDay) {
-  // Créer une nouvelle date pour éviter de modifier l'originale
-  // Utiliser les composants année/mois/jour pour éviter les problèmes de fuseau horaire
-  const year = optinDate.getFullYear();
-  const month = optinDate.getMonth();
-  const day = optinDate.getDate();
-  const scheduledDate = new Date(year, month, day + (currentDay - 1));
-  return scheduledDate;
-}
 
 /**
  * Capitalise un nom/prénom avec gestion des préfixes et prénoms composés
@@ -4423,6 +4381,18 @@ exports.reengage5jours = onRequest(
         // Prénom fourni par le script d'envoi (pré-remplissage) — purement
         // cosmétique, aucune donnée sensible : pas besoin d'être signé.
         const queryFirstname = String(req.query.firstname || '').trim().slice(0, 60);
+        // UTM transmis par les emails de séquence (valeurs assainies) ; par défaut :
+        // l'ancienne attribution « reengagement » des campagnes de ré-engagement.
+        const cleanUtm = (value) => String(value || '').toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 60);
+        const utm = {
+          source: cleanUtm(req.query.utm_source) || 'reengagement',
+          medium: cleanUtm(req.query.utm_medium) || 'email',
+          campaign: cleanUtm(req.query.utm_campaign),
+          content: cleanUtm(req.query.utm_content),
+        };
+        const utmQuery = new URLSearchParams({utm_source: utm.source, utm_medium: utm.medium});
+        if (utm.campaign) utmQuery.set('utm_campaign', utm.campaign);
+        if (utm.content) utmQuery.set('utm_content', utm.content);
 
         if (!email || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || !sig) {
           return res.redirect(302, 'https://fluance.io/cours-en-ligne/5jours/inscription/');
@@ -4464,8 +4434,7 @@ exports.reengage5jours = onRequest(
         // URL du formulaire 5 jours, pré-rempli (email + prénom si connu)
         const inscriptionParams = new URLSearchParams({email});
         if (firstname) inscriptionParams.set('firstname', firstname);
-        inscriptionParams.set('utm_source', 'reengagement');
-        inscriptionParams.set('utm_medium', 'email');
+        utmQuery.forEach((value, key) => inscriptionParams.set(key, value));
         const inscriptionUrl = 'https://fluance.io/cours-en-ligne/5jours/inscription/?' +
           inscriptionParams.toString();
 
@@ -4517,7 +4486,7 @@ exports.reengage5jours = onRequest(
 
         return res.redirect(
             302,
-            'https://fluance.io/cours-en-ligne/5jours/j1/?utm_source=reengagement&utm_medium=email',
+            `https://fluance.io/cours-en-ligne/5jours/j1/?${utmQuery.toString()}`,
         );
       } catch (error) {
         console.error('❌ Error in reengage5jours:', error);
@@ -6076,6 +6045,10 @@ exports.subscribeToNewsletter = onCall(
           statut: 'prospect',
           source_optin: '2pratiques',
           date_optin: dateStr,
+          // Preuve de consentement (le double opt-in reste optionnel : sa confirmation
+          // pose ensuite statut_double_optin = confirme)
+          statut_consentement: 'consenti',
+          date_consentement: dateStr,
           est_client: 'False',
           langue: langue,
         };
@@ -6388,8 +6361,9 @@ exports.createFreeAccount = onCall(
           console.error('MailJet list add error (free account):', listError);
         }
 
-        // Fusionner source_optin avec la valeur existante
-        let sourceOptin = 'inscription_gratuite';
+        // Propriétés existantes : fusion de source_optin, date_optin conservée,
+        // un client n'est jamais rétrogradé en prospect (voir services/freeAccount.js).
+        let existingProps = {};
         try {
           const propsResponse = await fetch(
               `https://api.mailjet.com/v3/REST/contactdata/${encodeURIComponent(normalizedEmail)}`,
@@ -6397,15 +6371,7 @@ exports.createFreeAccount = onCall(
           );
           if (propsResponse.ok) {
             const propsData = await propsResponse.json();
-            const existing = propsData?.Data?.[0]?.Data || [];
-            let current = '';
-            if (Array.isArray(existing)) {
-              const found = existing.find((d) => d.Name === 'source_optin');
-              current = found && found.Value ? found.Value : '';
-            }
-            const parts = String(current).split(',').map((s) => s.trim()).filter(Boolean);
-            if (!parts.includes('inscription_gratuite')) parts.push('inscription_gratuite');
-            sourceOptin = parts.join(',');
+            existingProps = freeAccountLogic.contactDataToMap(propsData?.Data?.[0]?.Data);
           }
         } catch (propReadError) {
           console.error('MailJet properties read error (free account):', propReadError);
@@ -6413,19 +6379,48 @@ exports.createFreeAccount = onCall(
 
         await updateMailjetContactProperties(
             normalizedEmail,
-            {
-              statut: 'prospect',
-              source_optin: sourceOptin,
-              date_optin: new Date().toISOString(),
-              est_client: 'False',
-              langue: langue,
-              ...(cleanFirstName ? {firstname: cleanFirstName} : {}),
-            },
+            freeAccountLogic.buildFreeAccountContactProps(existingProps, {langue, firstName: cleanFirstName}),
             process.env.MAILJET_API_KEY,
             process.env.MAILJET_API_SECRET,
         );
       } catch (mailjetError) {
         console.error('MailJet error (free account, non bloquant):', mailjetError);
+      }
+
+      // 5. Vérification de l'adresse (non bloquante : l'accès gratuit reste immédiat,
+      // mais les étapes de promotion de la séquence exigent la confirmation).
+      try {
+        const confirmationToken = generateUniqueToken();
+        const expirationDate = new Date();
+        expirationDate.setDate(expirationDate.getDate() + 7);
+        await db.collection('newsletterConfirmations').doc(confirmationToken).set({
+          email: normalizedEmail,
+          name: cleanFirstName,
+          createdAt: FieldValue.serverTimestamp(),
+          expiresAt: expirationDate,
+          confirmed: false,
+          reminderSent: false,
+          sourceOptin: freeAccountLogic.SOURCE,
+          locale: langue,
+          uid: userRecord.uid,
+        });
+        const confirmationUrl = `https://fluance.io/confirm?email=${encodeURIComponent(normalizedEmail)}` +
+          `&token=${confirmationToken}&redirect=${freeAccountLogic.SOURCE}`;
+        const mail = freeAccountLogic.buildVerificationEmail({
+          firstName: cleanFirstName, confirmationUrl, locale: langue,
+        });
+        await sendMailjetEmail(
+            normalizedEmail,
+            mail.subject,
+            loadEmailTemplate('confirmation-optin', {firstName: cleanFirstName, confirmationUrl}),
+            mail.text,
+            process.env.MAILJET_API_KEY,
+            process.env.MAILJET_API_SECRET,
+            'fluance@actu.fluance.io',
+            'Cédric de Fluance',
+        );
+      } catch (verifyError) {
+        console.error('Free account verification email error (non bloquant):', verifyError);
       }
 
       return {
@@ -7214,8 +7209,8 @@ exports.sendPracticeReminders = onSchedule(
             title: 'A little moment for you?',
             body: 'A short practice is waiting for you in Fluance.',
           } : {
-            title: 'Un petit moment pour toi ?',
-            body: 'Une pratique courte t’attend dans Fluance.',
+            title: 'Un petit moment pour vous ?',
+            body: 'Une pratique courte vous attend dans Fluance.',
           };
           const pushCount = await sendPushToUser(userDoc.ref, {
             title: pushCopy.title,
@@ -7258,14 +7253,14 @@ exports.sendPracticeReminders = onSchedule(
             footer: 'You receive this email because you enabled practice reminders. You can',
             footerLink: 'turn them off here',
           } : {
-            subject: 'Un petit moment pour toi ?',
-            title: 'Un petit moment pour toi ?',
+            subject: 'Un petit moment pour vous ?',
+            title: 'Un petit moment pour vous ?',
             greeting: `Bonjour ${firstName}`.trim(),
             body: lastNeed ?
-              'Ton corps a peut-être envie de quelques minutes de mouvement et de souffle. Fluance te propose une pratique courte, dans la continuité de ce qui t\'a fait du bien la dernière fois.' :
+              'Votre corps a peut-être envie de quelques minutes de mouvement et de souffle. Fluance vous propose une pratique courte, dans la continuité de ce qui vous a fait du bien la dernière fois.' :
               'Quelques minutes de mouvement, de souffle et de présence suffisent souvent à relâcher les tensions. Envie de pratiquer ?',
             cta: 'Ouvrir Ma pratique',
-            footer: 'Tu reçois cet email car tu as activé les rappels de pratique. Tu peux',
+            footer: 'Vous recevez cet email car vous avez activé les rappels de pratique. Vous pouvez',
             footerLink: 'les désactiver ici',
           };
 
@@ -7826,9 +7821,42 @@ exports.confirmNewsletterOptIn = onCall(
           confirmedAt: FieldValue.serverTimestamp(),
         });
 
+        // Compte gratuit « Ma pratique » : l'adresse confirmée vérifie aussi le compte.
+        if (tokenData.sourceOptin === freeAccountLogic.SOURCE) {
+          try {
+            const authUser = await getAuth().getUserByEmail(email.toLowerCase().trim());
+            await getAuth().updateUser(authUser.uid, {emailVerified: true});
+            await db.collection('users').doc(authUser.uid).set(
+                {emailVerified: true, emailVerifiedAt: FieldValue.serverTimestamp()}, {merge: true});
+          } catch (verifyError) {
+            console.error('Error marking free account as verified:', verifyError.message);
+          }
+        }
+
         // Un nouveau consentement explicite réactive les communications
         // promotionnelles si la personne s'était désinscrite auparavant.
         await resumeMarketingEmailsAfterOptIn(email);
+
+        // Double opt-in optionnel : on marque l'adresse comme confirmée côté Mailjet
+        // pour tous les opt-ins (2 pratiques, 5 jours, stages…). Les séquences
+        // marketing en tiennent compte (voir docs/sequences-marketing.md). Les opt-ins
+        // des blogs posent ces propriétés eux-mêmes plus bas.
+        if (!(tokenData.siteSource || tokenData.blogSource || tokenData.formulaireSource)) {
+          try {
+            await updateMailjetContactProperties(
+                email.toLowerCase().trim(),
+                {
+                  statut_double_optin: 'confirme',
+                  statut_consentement: 'consenti',
+                  date_double_optin: new Date().toISOString(),
+                },
+                process.env.MAILJET_API_KEY,
+                process.env.MAILJET_API_SECRET,
+            );
+          } catch (markError) {
+            console.error('Error marking double opt-in as confirmed in Mailjet:', markError.message);
+          }
+        }
 
         if (tokenData.siteSource || tokenData.blogSource || tokenData.formulaireSource) {
           await blogLeadHub.helpers.logLeadEvent('optin_confirmed', {
@@ -8471,6 +8499,8 @@ exports.subscribeTo5Days = onCall(
           statut: 'prospect',
           source_optin: sourceOptinList.join(','),
           date_optin: dateStr,
+          statut_consentement: 'consenti',
+          date_consentement: dateStr,
           est_client: 'False',
           langue: langue,
         };
@@ -9332,6 +9362,49 @@ function escapeHtml(text) {
 }
 
 /**
+ * Lien signé « jour 1 en un clic » (endpoint reengage5jours) pour les contacts
+ * dont l'adresse est déjà confirmée. Renvoie null si le secret est absent
+ * (le contenu retombe alors sur la page d'inscription).
+ */
+function buildSignedFiveDaysUrl(email, rawFirstName) {
+  const secret = process.env.REENGAGEMENT_SIGNING_SECRET;
+  if (!secret) return null;
+  const normalized = email.toLowerCase().trim();
+  const sig = crypto.createHmac('sha256', secret).update(normalized).digest('hex');
+  const params = new URLSearchParams({email: normalized, sig});
+  if (rawFirstName) params.set('firstname', rawFirstName);
+  return `https://api.fluance.io/reengage-5jours?${params.toString()}`;
+}
+
+/** Dépendances du moteur de séquences (services/marketingSequences.js). */
+function buildMarketingEngineDeps(apiKey, apiSecret) {
+  return {
+    db,
+    FieldValue,
+    createUnsubscribeContext: createMarketingUnsubscribeContext,
+    renderTemplate: loadEmailTemplate,
+    sendEmail: (email, subject, html, text, headers) => sendMailjetEmail(
+        email, subject, html, text, apiKey, apiSecret,
+        'fluance@actu.fluance.io', 'Cédric de Fluance', headers,
+    ),
+    // Double opt-in optionnel : une confirmation retrouvée en base (jeton DOI
+    // confirmé) vaut confirmation, même si la propriété Mailjet n'a pas encore été posée.
+    isConfirmedInStore: async (email) => {
+      const snap = await db.collection('newsletterConfirmations')
+          .where('email', '==', email)
+          .where('confirmed', '==', true)
+          .limit(1)
+          .get();
+      return !snap.empty;
+    },
+    markConfirmed: (email) => updateMailjetContactProperties(
+        email, {statut_double_optin: 'confirme'}, apiKey, apiSecret),
+    buildFiveDaysUrl: buildSignedFiveDaysUrl,
+    log: console,
+  };
+}
+
+/**
  * Fonction scheduled pour envoyer des emails de nouveaux contenus
  * S'exécute quotidiennement à 8h (Europe/Paris)
  * Envoie des emails pour :
@@ -9343,7 +9416,9 @@ exports.sendNewContentEmails = onSchedule(
       ...SCHEDULED_FUNCTION_RUNTIME,
       schedule: '0 8 * * *', // Tous les jours à 8h
       timeZone: 'Europe/Paris',
-      secrets: ['MAILJET_API_KEY', 'MAILJET_API_SECRET', 'ADMIN_EMAIL'],
+      // Le job parcourt toute la liste Mailjet (paginée) : marge explicite.
+      timeoutSeconds: 540,
+      secrets: ['MAILJET_API_KEY', 'MAILJET_API_SECRET', 'ADMIN_EMAIL', 'REENGAGEMENT_SIGNING_SECRET'],
       region: 'europe-west1',
     },
     async (_event) => {
@@ -9577,211 +9652,23 @@ exports.sendNewContentEmails = onSchedule(
                       if (!marketingContext) {
                         console.log(`⏭️ Post-21jours marketing email skipped (unsubscribed): ${email}`);
                       } else {
-                        const baseUrl = 'https://fluance.io';
-                        const completUrl = `${baseUrl}/decouvrir-ma-pratique/`;
-                        const namePart = firstName ? ` ${firstName}` : '';
-
-                        let emailSubject;
-                        let emailHtml;
-                        let emailText;
-
-                        if (daysAfterEnd === 1) {
-                          emailSubject =
-                        'Et maintenant, comment continuer sur votre lancee ?';
-
-                          emailHtml =
-                        '<p>Bonjour' + namePart + ',</p>' +
-                        '<p>Felicitations pour avoir termine le defi ' +
-                        '<strong>21 jours pour remettre du mouvement</strong>.</p>' +
-                        '<p>Vous avez deja pose des bases importantes pour ' +
-                        'votre corps : plus de mobilite, plus de conscience, ' +
-                        'plus de respiration.</p>' +
-                        '<p><strong>Saviez-vous que l\'activite physique reguliere ' +
-                        'reduit le risque d\'Alzheimer de 30 a 40% ?</strong> ' +
-                        'La cle, c\'est la continuite.</p>' +
-                        '<p>La question maintenant : <strong>comment garder ' +
-                        'cet elan</strong> dans la duree ?</p>' +
-                        '<p>L\'<strong>approche Fluance complete</strong> ' +
-                        'vous propose une nouvelle mini-serie de pratiques ' +
-                        'chaque semaine, toujours courtes, pour continuer a ' +
-                        'entretenir votre dos, vos epaules et votre energie.</p>' +
-                        '<p>Avec l\'approche complete, vous continuez a honorer ' +
-                        'votre corps, sans forcer. Une nouvelle pratique chaque ' +
-                        'semaine, toujours dans cette approche respectueuse.</p>' +
-                        '<p><strong>Les 14 premiers jours sont offerts</strong> : ' +
-                        'vous pouvez tester sans engagement et decider ensuite ' +
-                        'si vous souhaitez continuer.</p>' +
-                        '<p>Decouvrez la suite naturelle de votre parcours :</p>' +
-                        '<p><a href="' + completUrl + '">' +
-                        'Decouvrir l\'approche Fluance complete</a></p>';
-
-                          emailText = [
-                            `Bonjour${namePart},`,
-                            '',
-                            'Felicitations pour avoir termine le defi ' +
-                        '"21 jours pour remettre du mouvement".',
-                            '',
-                            'Vous avez pose des bases importantes pour votre ' +
-                        'corps : plus de mobilite, plus de conscience, ' +
-                        'plus de respiration.',
-                            '',
-                            'Saviez-vous que l\'activite physique reguliere ' +
-                        'reduit le risque d\'Alzheimer de 30 a 40% ? ' +
-                        'La cle, c\'est la continuite.',
-                            '',
-                            'La question maintenant : comment garder cet elan ' +
-                        'dans la duree ?',
-                            '',
-                            'L\'approche Fluance complete vous propose une ' +
-                        'nouvelle mini-serie de pratiques chaque semaine, ' +
-                        'toujours courtes, pour continuer a entretenir ' +
-                        'votre dos, vos epaules et votre energie.',
-                            '',
-                            'Avec l\'approche complete, vous continuez a honorer ' +
-                        'votre corps, sans forcer. Une nouvelle pratique ' +
-                        'chaque semaine, toujours dans cette approche respectueuse.',
-                            '',
-                            'Les 14 premiers jours sont offerts : vous pouvez ' +
-                        'tester sans engagement et decider ensuite si vous ' +
-                        'souhaitez continuer.',
-                            '',
-                            'Decouvrez la suite naturelle de votre parcours :',
-                            completUrl,
-                          ].join('\n');
-                        } else if (daysAfterEnd === 4) {
-                          emailSubject =
-                        'Vous aimeriez continuer... mais vous hesitez ?';
-
-                          emailHtml =
-                        '<p>Bonjour' + namePart + ',</p>' +
-                        '<p>Vous avez deja montre que vous pouviez vous ' +
-                        'offrir quelques minutes par jour pour votre corps.</p>' +
-                        '<p><strong>Apres 21 jours, vous avez cree une habitude. ' +
-                        'Mais saviez-vous qu\'avec 10h par jour assis, vous avez ' +
-                        '40% de risque de symptomes depressifs ?</strong> ' +
-                        'Continuer, c\'est proteger votre sante mentale.</p>' +
-                        '<p>Peut-etre que vous hesitez a continuer : manque ' +
-                        'de temps, peur de ne pas tenir, doute sur ' +
-                        'l\'utilite sur le long terme...</p>' +
-                        '<p>Avec l\'<strong>approche Fluance complete</strong>, ' +
-                        'vous recevez chaque semaine une nouvelle mini-serie. ' +
-                        'Les seances restent simples, courtes, et pensees ' +
-                        'pour s\'integrer a un quotidien charge.</p>' +
-                        '<p>L\'approche complete ne vous demande pas d\'etre ' +
-                        'plus discipline(e). Elle vous invite a continuer a ' +
-                        'honorer votre corps, a votre rythme, sans forcer.</p>' +
-                        '<p><strong>Les 14 premiers jours sont offerts</strong> : ' +
-                        'testez sans engagement et decidez ensuite si vous ' +
-                        'souhaitez continuer.</p>' +
-                        '<p>Pour voir comment cela peut soutenir votre corps ' +
-                        'dans les prochaines semaines :</p>' +
-                        '<p><a href="' + completUrl + '">' +
-                        'Voir l\'approche Fluance complete</a></p>';
-
-                          emailText = [
-                            `Bonjour${namePart},`,
-                            '',
-                            'Vous avez deja montre que vous pouviez vous offrir ' +
-                        'quelques minutes par jour pour votre corps.',
-                            '',
-                            'Vous hesitez peut-etre a continuer : manque de ' +
-                        'temps, peur de ne pas tenir, doute sur ' +
-                        'l\'utilite sur le long terme.',
-                            '',
-                            'Avec l\'approche Fluance complete, vous recevez ' +
-                        'chaque semaine une nouvelle mini-serie. Les ' +
-                        'seances restent simples, courtes, et pensees ' +
-                        'pour s\'integrer a un quotidien charge.',
-                            '',
-                            'Les 14 premiers jours sont offerts : testez sans ' +
-                        'engagement et decidez ensuite si vous souhaitez ' +
-                        'continuer.',
-                            '',
-                            'L\'approche complete ne vous demande pas d\'etre ' +
-                        'plus discipline(e). Elle vous invite a continuer ' +
-                        'a honorer votre corps, a votre rythme, sans forcer.',
-                            '',
-                            'Les 14 premiers jours sont offerts : testez sans ' +
-                        'engagement et decidez ensuite si vous souhaitez ' +
-                        'continuer.',
-                            '',
-                            'Pour voir comment cela peut soutenir votre corps ' +
-                        'dans les prochaines semaines :',
-                            completUrl,
-                          ].join('\n');
-                        } else {
-                          emailSubject =
-                        'Dernier rappel pour continuer avec ' +
-                        'l\'approche Fluance complete';
-
-                          emailHtml =
-                        '<p>Bonjour' + namePart + ',</p>' +
-                        '<p>Il y a quelques jours, vous avez termine le ' +
-                        'defi <strong>21 jours pour remettre du mouvement' +
-                        '</strong>.</p>' +
-                        '<p><strong>Votre liberte de mouvement est un pilier ' +
-                        'de votre sante. Prenez-en soin.</strong></p>' +
-                        '<p>Comment se sent votre corps aujourd\'hui ? Et ' +
-                        'comment aimeriez-vous qu\'il se sente dans 3 ou ' +
-                        '6 mois ?</p>' +
-                        '<p>Si vous souhaitez garder cet elan, ' +
-                        'l\'<strong>approche Fluance complete</strong> peut ' +
-                        'devenir votre rituel hebdomadaire : une nouvelle ' +
-                        'mini-serie de pratiques chaque semaine, pour ' +
-                        'continuer a delier, renforcer et apaiser.</p>' +
-                        '<p>Fluance n\'est pas une methode qui vous force a ' +
-                        'changer. C\'est un espace ou votre corps peut enfin ' +
-                        'se sentir en securite pour lacher prise, semaine ' +
-                        'apres semaine.</p>' +
-                        '<p><strong>Les 14 premiers jours sont offerts</strong> : ' +
-                        'testez sans engagement et decidez ensuite si vous ' +
-                        'souhaitez continuer.</p>' +
-                        '<p>Ceci est un dernier rappel doux : si c\'est le ' +
-                        'bon moment pour vous, vous pouvez rejoindre ' +
-                        'l\'approche complete ici :</p>' +
-                        '<p><a href="' + completUrl + '">' +
-                        'Rejoindre l\'approche Fluance complete</a></p>';
-
-                          emailText = [
-                            `Bonjour${namePart},`,
-                            '',
-                            'Il y a quelques jours, vous avez termine le defi ' +
-                        '"21 jours pour remettre du mouvement".',
-                            '',
-                            'Votre liberte de mouvement est un pilier de votre ' +
-                        'sante. Prenez-en soin.',
-                            '',
-                            'Comment se sent votre corps aujourd\'hui ? Et ' +
-                        'comment aimeriez-vous qu\'il se sente dans 3 ou ' +
-                        '6 mois ?',
-                            '',
-                            'Si vous souhaitez garder cet elan, l\'approche ' +
-                        'Fluance complete peut devenir votre rituel ' +
-                        'hebdomadaire : une nouvelle mini-serie de ' +
-                        'pratiques chaque semaine, pour continuer a ' +
-                        'delier, renforcer et apaiser.',
-                            '',
-                            'Fluance n\'est pas une methode qui vous force a ' +
-                        'changer. C\'est un espace ou votre corps peut ' +
-                        'enfin se sentir en securite pour lacher prise, ' +
-                        'semaine apres semaine.',
-                            '',
-                            'Les 14 premiers jours sont offerts : testez sans ' +
-                        'engagement et decidez ensuite si vous souhaitez ' +
-                        'continuer.',
-                            '',
-                            'Ceci est un dernier rappel doux : si c\'est le ' +
-                        'bon moment pour vous, vous pouvez rejoindre ' +
-                        'l\'approche complete ici :',
-                            completUrl,
-                          ].join('\n');
-                        }
-
+                        const postContent = marketingEngine.POST_CHALLENGE[daysAfterEnd]({
+                          firstName: marketingEngine.escapeHtml(firstName),
+                        });
+                        const postMessage = marketingEngine.renderMessage(postContent, {
+                          campaign: 'post_21jours',
+                          contentId: `day_${daysAfterEnd}`,
+                          unsubscribeUrl: marketingContext.unsubscribeUrl,
+                          firstName: marketingEngine.escapeHtml(firstName),
+                        });
                         await sendMailjetEmail(
                             email,
-                            emailSubject,
-                            appendMarketingLegalFooterHtml(emailHtml, marketingContext.unsubscribeUrl),
-                            appendMarketingLegalFooterText(emailText, marketingContext.unsubscribeUrl),
+                            postMessage.subject,
+                            loadEmailTemplate('marketing-message', {
+                              ...postMessage.templateVars,
+                              firstName: marketingEngine.escapeHtml(firstName),
+                            }),
+                            marketingEngine.appendFooterText(postMessage.text, marketingContext.unsubscribeUrl),
                             mailjetApiKey,
                             mailjetApiSecret,
                             'fluance@actu.fluance.io',
@@ -9878,708 +9765,31 @@ exports.sendNewContentEmails = onSchedule(
           }
         }
 
-        // Traiter les emails marketing pour les prospects
-        console.log('📧 Starting marketing emails for prospects');
+        // Séquences marketing prospects (moteur : services/marketingSequences.js).
+        // Listing Mailjet PAGINÉ (Limit/Offset) : l'ancien appel sans `Limit` ne
+        // renvoyait que 10 contacts par défaut.
+        console.log('📧 Starting marketing sequences for prospects');
         let marketingEmailsSent = 0;
         const marketingEmailsSkipped = 0;
 
         try {
-        // Récupérer tous les contacts Mailjet
-          const auth = Buffer.from(`${mailjetApiKey}:${mailjetApiSecret}`).toString('base64');
-          const contactListUrl = 'https://api.mailjet.com/v3/REST/contact';
-          const listResponse = await fetch(contactListUrl, {
-            method: 'GET',
-            headers: {
-              'Authorization': `Basic ${auth}`,
-            },
+          const prospectContacts = await listAllMailjetContacts({
+            apiKey: mailjetApiKey,
+            apiSecret: mailjetApiSecret,
           });
-
-          if (listResponse.ok) {
-            const listData = await listResponse.json();
-            const contacts = listData.Data || [];
-
-            for (const contact of contacts) {
-              const email = contact.Email;
-              if (!email) continue;
-
-              try {
-              // Récupérer les propriétés du contact
-                const contactDataUrl = `https://api.mailjet.com/v3/REST/contactdata/${encodeURIComponent(email.toLowerCase().trim())}`;
-                const contactDataResponse = await fetch(contactDataUrl, {
-                  method: 'GET',
-                  headers: {
-                    'Authorization': `Basic ${auth}`,
-                  },
-                });
-
-                if (!contactDataResponse.ok) continue;
-
-                const contactDataResult = await contactDataResponse.json();
-                if (!contactDataResult.Data || contactDataResult.Data.length === 0) continue;
-
-                const contactData = contactDataResult.Data[0];
-                if (!contactData.Data) continue;
-
-                // Parser les propriétés
-                let properties = {};
-                if (Array.isArray(contactData.Data)) {
-                  contactData.Data.forEach((item) => {
-                    if (item.Name && item.Value !== undefined) {
-                      properties[item.Name] = item.Value;
-                    }
-                  });
-                } else if (typeof contactData.Data === 'object') {
-                  properties = contactData.Data;
-                }
-
-                // Récupérer le prénom si disponible
-                const firstName = properties.firstname || contact.Name || '';
-
-                // Vérifier que c'est un prospect (pas un client)
-                const sourceOptin = properties.source_optin || '';
-                const estClient = properties.est_client === 'True' || properties.est_client === true;
-                const produitsAchetes = properties.produits_achetes || '';
-
-                if (estClient || produitsAchetes.includes('21jours') || produitsAchetes.includes('complet')) {
-                // C'est un client, on skip (déjà traité plus haut)
-                  continue;
-                }
-
-                // Calculer les jours depuis l'inscription initiale (date_optin)
-                let optinDate;
-                if (properties.date_optin) {
-                  const dateStr = properties.date_optin;
-                  if (dateStr.includes('/')) {
-                  // Format DD/MM/YYYY
-                    const [day, month, year] = dateStr.split('/');
-                    optinDate = new Date(year, month - 1, day);
-                  } else if (dateStr.match(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2} (AM|PM)$/i)) {
-                  // Format Mailjet: YYYY-MM-DD HH:MM AM/PM (ex: "2025-12-13 08:54 PM")
-                    const parts = dateStr.match(/^(\d{4})-(\d{2})-(\d{2}) (\d{2}):(\d{2}) (AM|PM)$/i);
-                    if (parts) {
-                      const [, year, month, day, hour, minute, ampm] = parts;
-                      let hour24 = parseInt(hour, 10);
-                      if (ampm.toUpperCase() === 'PM' && hour24 !== 12) {
-                        hour24 += 12;
-                      } else if (ampm.toUpperCase() === 'AM' && hour24 === 12) {
-                        hour24 = 0;
-                      }
-                      optinDate = new Date(year, parseInt(month, 10) - 1, day, hour24, parseInt(minute, 10));
-                    } else {
-                      optinDate = new Date(dateStr);
-                    }
-                  } else {
-                  // Format ISO (YYYY-MM-DDTHH:MM:SS.sssZ) ou autre format
-                    optinDate = new Date(dateStr);
-                  }
-
-                  // Vérifier que la date est valide
-                  if (isNaN(optinDate.getTime())) {
-                    console.warn(`⚠️ Date opt-in invalide pour ${email}: ${dateStr}`);
-                    continue;
-                  }
-                } else {
-                // Pas de date d'opt-in, on skip
-                  console.log(`⏭️ Pas de date_optin pour ${email}, skip`);
-                  continue;
-                }
-
-                const daysSinceOptin = Math.floor((now - optinDate) / (1000 * 60 * 60 * 24));
-                const currentDay = daysSinceOptin + 1;
-
-                console.log(
-                    `📊 Contact ${email}: source_optin="${sourceOptin}", ` +
-                `date_optin="${properties.date_optin}", currentDay=${currentDay}`,
-                );
-
-                // Vérifier si inscrit aux 5 jours
-                const has5jours = sourceOptin.includes('5joursofferts');
-                const serie5joursDebut = properties.serie_5jours_debut;
-
-                // SCÉNARIO 1 : Opt-in "2 pratiques" → J+1 à J+7 : Proposer "5 jours offerts"
-                // On envoie même si on a raté le jour exact (jusqu'à J+7 pour rattraper)
-                if (sourceOptin.includes('2pratiques') && !has5jours && currentDay >= 2 && currentDay <= 7) {
-                // Vérifier si la date d'envoi prévue est exclue (jours fériés)
-                // Normaliser optinDate à minuit pour un calcul précis
-                  const normalizedOptinDate = new Date(optinDate);
-                  normalizedOptinDate.setHours(0, 0, 0, 0);
-                  const scheduledDate = getScheduledEmailDate(normalizedOptinDate, currentDay);
-                  if (isExcludedDate(scheduledDate)) {
-                    console.log(
-                        `⏸️ Email marketing 2pratiques→5jours reporté pour ${email} ` +
-                    `(date prévue: ${scheduledDate.toISOString().split('T')[0]} est exclue)`,
-                    );
-                    continue; // Passer au contact suivant, l'email sera envoyé le jour suivant
-                  }
-
-                  const emailSentDocId = `marketing_2pratiques_to_5jours_${email.toLowerCase().trim()}`;
-                  const emailSentDoc = await db.collection('contentEmailsSent')
-                      .doc(emailSentDocId).get();
-
-                  if (!emailSentDoc.exists) {
-                    const marketingContext = await createMarketingUnsubscribeContext(email);
-                    if (!marketingContext) continue;
-
-                    const emailSubject = '5 pratiques offertes pour libérer les tensions';
-                    const emailHtml = loadEmailTemplate('promotion-5jours', {
-                      firstName: firstName || '',
-                      unsubscribeUrl: marketingContext.unsubscribeUrl,
-                    });
-
-                    await sendMailjetEmail(
-                        email,
-                        emailSubject,
-                        emailHtml,
-                        appendMarketingLegalFooterText(
-                            `${emailSubject}\n\nDécouvrez les 5 jours offerts : https://fluance.io/#5jours`,
-                            marketingContext.unsubscribeUrl,
-                        ),
-                        mailjetApiKey,
-                        mailjetApiSecret,
-                        'fluance@actu.fluance.io',
-                        'Cédric de Fluance',
-                        marketingContext.headers,
-                    );
-
-                    await db.collection('contentEmailsSent').doc(emailSentDocId).set({
-                      email: email,
-                      type: 'marketing_2pratiques_to_5jours',
-                      day: currentDay,
-                      sentAt: FieldValue.serverTimestamp(),
-                    });
-
-                    console.log(`✅ Marketing email sent to ${email} for 2pratiques→5jours`);
-                    marketingEmailsSent++;
-                  }
-                }
-
-                // SCÉNARIO 2 : Inscrit aux "5 jours" → Après les 5 jours : 2-3 emails pour 21 jours
-                if (has5jours && serie5joursDebut) {
-                  const cinqJoursStart = new Date(serie5joursDebut);
-                  const daysSince5jours = Math.floor((now - cinqJoursStart) / (1000 * 60 * 60 * 24));
-                  const joursApres5jours = daysSince5jours + 1;
-
-                  // Emails aux jours 6, 10, 17 après le début des 5 jours
-                  const joursPromo21jours = [6, 10, 17];
-                  if (joursPromo21jours.includes(joursApres5jours)) {
-                  // Vérifier si la date d'envoi prévue est exclue (jours fériés)
-                  // Normaliser cinqJoursStart à minuit pour un calcul précis
-                    const normalizedCinqJoursStart = new Date(cinqJoursStart);
-                    normalizedCinqJoursStart.setHours(0, 0, 0, 0);
-                    const scheduledDate = getScheduledEmailDate(normalizedCinqJoursStart, joursApres5jours);
-                    if (isExcludedDate(scheduledDate)) {
-                      console.log(
-                          `⏸️ Email marketing 5jours→21jours reporté pour ${email} ` +
-                      `(date prévue: ${scheduledDate.toISOString().split('T')[0]} est exclue, ` +
-                      `jour ${joursApres5jours})`,
-                      );
-                      continue; // Passer au contact suivant, l'email sera envoyé le jour suivant
-                    }
-
-                    const emailSentDocId = `marketing_5jours_to_21jours_` +
-                    `${email.toLowerCase().trim()}_day_${joursApres5jours}`;
-                    const emailSentDoc = await db.collection('contentEmailsSent')
-                        .doc(emailSentDocId).get();
-
-                    if (!emailSentDoc.exists) {
-                      const marketingContext = await createMarketingUnsubscribeContext(email);
-                      if (!marketingContext) continue;
-
-                      let emailSubject;
-                      let templateName;
-
-                      if (joursApres5jours === 6) {
-                        emailSubject = 'Jour 6 : on continue ensemble ?';
-                        templateName = 'promotion-21jours-jour6';
-                      } else if (joursApres5jours === 10) {
-                        emailSubject = 'Fluance : sortir des tensions physiques et du trop-plein';
-                        templateName = 'promotion-21jours-relance';
-                      } else {
-                        emailSubject = '21 jours de Fluance : c\'est le moment';
-                        templateName = 'promotion-21jours-final';
-                      }
-
-                      const emailHtml = loadEmailTemplate(templateName, {
-                        firstName: firstName || '',
-                        unsubscribeUrl: marketingContext.unsubscribeUrl,
-                      });
-                      await sendMailjetEmail(
-                          email,
-                          emailSubject,
-                          emailHtml,
-                          appendMarketingLegalFooterText(
-                              `${emailSubject}\n\nDécouvrez le défi 21 jours : https://fluance.io/cours-en-ligne/21-jours-mouvement/`,
-                              marketingContext.unsubscribeUrl,
-                          ),
-                          mailjetApiKey,
-                          mailjetApiSecret,
-                          'fluance@actu.fluance.io',
-                          'Cédric de Fluance',
-                          marketingContext.headers,
-                      );
-
-                      await db.collection('contentEmailsSent').doc(emailSentDocId).set({
-                        email: email,
-                        type: 'marketing_5jours_to_21jours',
-                        day: joursApres5jours,
-                        sentAt: FieldValue.serverTimestamp(),
-                      });
-
-                      console.log(`✅ Marketing email sent to ${email} for 5jours→21jours day ${joursApres5jours}`);
-                      marketingEmailsSent++;
-                    }
-                  }
-                }
-
-                // SCÉNARIO 3 : PAS inscrit aux "5 jours" → Relance + série promotion 21 jours
-                if (sourceOptin.includes('2pratiques') && !has5jours) {
-                // J+3 : 1 relance pour les 5 jours
-                  if (currentDay === 4) {
-                  // Vérifier si la date d'envoi prévue est exclue (jours fériés)
-                  // Normaliser optinDate à minuit pour un calcul précis
-                    const normalizedOptinDate = new Date(optinDate);
-                    normalizedOptinDate.setHours(0, 0, 0, 0);
-                    const scheduledDate = getScheduledEmailDate(normalizedOptinDate, currentDay);
-                    if (isExcludedDate(scheduledDate)) {
-                      console.log(
-                          `⏸️ Email relance 5jours reporté pour ${email} ` +
-                      `(date prévue: ${scheduledDate.toISOString().split('T')[0]} est exclue)`,
-                      );
-                    // Ne pas envoyer ce jour, sera envoyé le jour suivant grâce au système de rattrapage
-                    // Note: currentDay === 4 correspond à J+4, donc sera rattrapé le J+5 si pas exclu
-                    } else {
-                      const emailSentDocId = `marketing_relance_5jours_${email.toLowerCase().trim()}`;
-                      const emailSentDoc = await db.collection('contentEmailsSent')
-                          .doc(emailSentDocId).get();
-
-                      if (!emailSentDoc.exists) {
-                        const marketingContext = await createMarketingUnsubscribeContext(email);
-                        if (!marketingContext) continue;
-
-                        const emailSubject = 'Découvrez les 5 jours de pratiques offertes';
-                        const emailHtml = loadEmailTemplate('relance-5jours', {
-                          firstName: firstName || '',
-                          unsubscribeUrl: marketingContext.unsubscribeUrl,
-                        });
-
-                        await sendMailjetEmail(
-                            email,
-                            emailSubject,
-                            emailHtml,
-                            appendMarketingLegalFooterText(
-                                `${emailSubject}\n\nDécouvrez les 5 jours offerts : https://fluance.io/#5jours`,
-                                marketingContext.unsubscribeUrl,
-                            ),
-                            mailjetApiKey,
-                            mailjetApiSecret,
-                            'fluance@actu.fluance.io',
-                            'Cédric de Fluance',
-                            marketingContext.headers,
-                        );
-
-                        await db.collection('contentEmailsSent').doc(emailSentDocId).set({
-                          email: email,
-                          type: 'marketing_relance_5jours',
-                          day: currentDay,
-                          sentAt: FieldValue.serverTimestamp(),
-                        });
-
-                        console.log(`✅ Relance email sent to ${email} for 5jours`);
-                        marketingEmailsSent++;
-                      }
-                    }
-                  }
-
-                  // Après la relance, si toujours pas inscrit aux 5 jours : série promotion 21 jours
-                  // Jours 8, 15, 22 après l'opt-in initial (après la relance J+3)
-                  const joursPromo21joursSans5jours = [8, 15, 22];
-                  if (joursPromo21joursSans5jours.includes(currentDay)) {
-                  // Vérifier si la date d'envoi prévue est exclue (jours fériés)
-                  // Normaliser optinDate à minuit pour un calcul précis
-                    const normalizedOptinDate = new Date(optinDate);
-                    normalizedOptinDate.setHours(0, 0, 0, 0);
-                    const scheduledDate = getScheduledEmailDate(normalizedOptinDate, currentDay);
-                    if (isExcludedDate(scheduledDate)) {
-                      console.log(
-                          `⏸️ Email marketing 2pratiques→21jours reporté pour ${email} ` +
-                      `(date prévue: ${scheduledDate.toISOString().split('T')[0]} est exclue, ` +
-                      `jour ${currentDay})`,
-                      );
-                      continue; // Passer au contact suivant, l'email sera envoyé le jour suivant
-                    }
-
-                    const emailSentDocId = `marketing_2pratiques_to_21jours_` +
-                    `${email.toLowerCase().trim()}_day_${currentDay}`;
-                    const emailSentDoc = await db.collection('contentEmailsSent')
-                        .doc(emailSentDocId).get();
-
-                    if (!emailSentDoc.exists) {
-                      const marketingContext = await createMarketingUnsubscribeContext(email);
-                      if (!marketingContext) continue;
-
-                      let emailSubject;
-                      let templateName;
-
-                      if (currentDay === 8) {
-                        emailSubject = 'Fluance : sortir des tensions physiques et du trop-plein';
-                        templateName = 'promotion-21jours-relance';
-                      } else {
-                        emailSubject = '21 jours de Fluance : c\'est le moment';
-                        templateName = 'promotion-21jours-final';
-                      }
-
-                      const emailHtml = loadEmailTemplate(templateName, {
-                        firstName: firstName || '',
-                        unsubscribeUrl: marketingContext.unsubscribeUrl,
-                      });
-
-                      await sendMailjetEmail(
-                          email,
-                          emailSubject,
-                          emailHtml,
-                          appendMarketingLegalFooterText(
-                              `${emailSubject}\n\nDécouvrez le défi 21 jours : https://fluance.io/cours-en-ligne/21-jours-mouvement/`,
-                              marketingContext.unsubscribeUrl,
-                          ),
-                          mailjetApiKey,
-                          mailjetApiSecret,
-                          'fluance@actu.fluance.io',
-                          'Cédric de Fluance',
-                          marketingContext.headers,
-                      );
-
-                      await db.collection('contentEmailsSent').doc(emailSentDocId).set({
-                        email: email,
-                        type: 'marketing_2pratiques_to_21jours',
-                        day: currentDay,
-                        sentAt: FieldValue.serverTimestamp(),
-                      });
-
-                      console.log(`✅ Marketing email sent to ${email} for 2pratiques→21jours day ${currentDay}`);
-                      marketingEmailsSent++;
-                    }
-                  }
-                }
-
-                // SCÉNARIO 4 : Prospect qui n'a pas acheté le 21 jours → Proposer l'approche complète
-                // Pour "2pratiques" : après J+22 (dernière relance 21 jours)
-                // Pour "5jours" : après J+17 (dernière relance 21 jours)
-                const has21jours = produitsAchetes.includes('21jours');
-                const hasComplet = produitsAchetes.includes('complet');
-                if (!has21jours && !hasComplet) {
-                // Vérifier aussi dans Firestore si l'utilisateur a acheté le 21 jours
-                  let has21joursInFirestore = false;
-                  try {
-                    const emailLower = email.toLowerCase().trim();
-                    const userQuery = await db.collection('users')
-                        .where('email', '==', emailLower)
-                        .limit(1)
-                        .get();
-
-                    if (!userQuery.empty) {
-                      const userData = userQuery.docs[0].data();
-                      const userProducts = userData.products || [];
-                      has21joursInFirestore = userProducts.some((p) => p && p.name === '21jours');
-                    }
-                  } catch (firestoreError) {
-                    console.warn(`⚠️ Error checking Firestore for ${email}:`, firestoreError.message);
-                  }
-
-                  if (!has21joursInFirestore) {
-                    let shouldProposeComplet = false;
-                    let daysAfterLast21joursPromo = 0;
-
-                    // Pour "2pratiques" : après J+22, proposer l'approche complète
-                    if (sourceOptin.includes('2pratiques') && !has5jours && currentDay > 22) {
-                      daysAfterLast21joursPromo = currentDay - 22;
-                      // Proposer l'approche complète à J+25, J+30, J+37
-                      // (soit 3, 8, 15 jours après la dernière relance 21 jours)
-                      const joursPromoComplet = [25, 30, 37];
-                      shouldProposeComplet = joursPromoComplet.includes(currentDay);
-                    } else if (has5jours && serie5joursDebut) {
-                    // Pour "5jours" : après J+17, proposer l'approche complète
-                      const cinqJoursStart = new Date(serie5joursDebut);
-                      const daysSince5jours = Math.floor(
-                          (now - cinqJoursStart) / (1000 * 60 * 60 * 24));
-                      const joursApres5jours = daysSince5jours + 1;
-
-                      if (joursApres5jours > 17) {
-                        daysAfterLast21joursPromo = joursApres5jours - 17;
-                        // Proposer l'approche complète à J+20, J+25, J+32
-                        // (soit 3, 8, 15 jours après la dernière relance 21 jours)
-                        const joursPromoComplet = [20, 25, 32];
-                        shouldProposeComplet = joursPromoComplet.includes(joursApres5jours);
-                      }
-                    }
-
-                    if (shouldProposeComplet) {
-                    // Utiliser le bon jour selon le type de prospect pour l'ID
-                      let dayForId = currentDay;
-                      let scheduledDate;
-                      if (has5jours && serie5joursDebut) {
-                        const cinqJoursStart = new Date(serie5joursDebut);
-                        const daysSince5jours = Math.floor((now - cinqJoursStart) / (1000 * 60 * 60 * 24));
-                        dayForId = daysSince5jours + 1;
-                        // Normaliser cinqJoursStart à minuit pour un calcul précis
-                        const normalizedCinqJoursStart = new Date(cinqJoursStart);
-                        normalizedCinqJoursStart.setHours(0, 0, 0, 0);
-                        scheduledDate = getScheduledEmailDate(normalizedCinqJoursStart, dayForId);
-                      } else {
-                      // Normaliser optinDate à minuit pour un calcul précis
-                        const normalizedOptinDate = new Date(optinDate);
-                        normalizedOptinDate.setHours(0, 0, 0, 0);
-                        scheduledDate = getScheduledEmailDate(normalizedOptinDate, currentDay);
-                      }
-
-                      // Vérifier si la date d'envoi prévue est exclue (jours fériés)
-                      if (isExcludedDate(scheduledDate)) {
-                        console.log(
-                            `⏸️ Email marketing prospect→complet reporté pour ${email} ` +
-                        `(date prévue: ${scheduledDate.toISOString().split('T')[0]} est exclue, ` +
-                        `jour ${dayForId})`,
-                        );
-                        continue; // Passer au contact suivant, l'email sera envoyé le jour suivant
-                      }
-
-                      const emailSentDocId = `marketing_prospect_to_complet_` +
-                      `${email.toLowerCase().trim()}_day_${dayForId}`;
-                      const emailSentDoc = await db.collection('contentEmailsSent')
-                          .doc(emailSentDocId).get();
-
-                      if (!emailSentDoc.exists) {
-                        const marketingContext = await createMarketingUnsubscribeContext(email);
-                        if (!marketingContext) continue;
-
-                        const baseUrl = 'https://fluance.io';
-                        const completUrl = `${baseUrl}/decouvrir-ma-pratique/`;
-                        const namePart = firstName ? ` ${firstName}` : '';
-
-                        let emailSubject;
-                        let emailHtml;
-                        let emailText;
-
-                        // Premier email : présentation de l'approche complète
-                        if (daysAfterLast21joursPromo === 3) {
-                          emailSubject = 'Et si vous continuiez avec Fluance ?';
-                          emailHtml =
-                          '<p>Bonjour' + namePart + ',</p>' +
-                          '<p>Vous avez peut-être hesite a vous lancer dans le defi ' +
-                          '<strong>21 jours pour remettre du mouvement</strong>.</p>' +
-                          '<p><strong>Saviez-vous que la sedentarite tue +5 millions ' +
-                          'de personnes par an ?</strong> Rester assis 8h par jour ' +
-                          'augmente de 147% le risque de maladie cardiovasculaire.</p>' +
-                          '<p>Je comprends : il peut etre difficile de s\'engager sur ' +
-                          '21 jours d\'un coup.</p>' +
-                          '<p>Mais peut-etre seriez-vous interesse(e) par ' +
-                          'l\'<strong>approche Fluance complete</strong> ?</p>' +
-                          '<p>C\'est une approche plus <strong>douce et progressive</strong> : ' +
-                          'une nouvelle mini-serie de pratiques chaque semaine, toujours ' +
-                          'courtes (2 a 5 minutes), pour continuer a entretenir votre dos, ' +
-                          'vos epaules et votre energie.</p>' +
-                          '<p><strong>Fluance ne vous demande pas de forcer votre corps.</strong> ' +
-                          'Nous honorons vos tensions, vos resistances. C\'est en donnant ' +
-                          'a votre corps la permission de rester tel qu\'il est que le ' +
-                          'changement devient possible.</p>' +
-                          '<p><strong>Les 14 premiers jours sont offerts</strong> : ' +
-                          'vous pouvez tester sans engagement et decider ensuite ' +
-                          'si vous souhaitez continuer.</p>' +
-                          '<p>Decouvrez cette approche :</p>' +
-                          '<p><a href="' + completUrl + '">' +
-                          'Decouvrir l\'approche Fluance complete</a></p>';
-
-                          emailText = [
-                            `Bonjour${namePart},`,
-                            '',
-                            'Vous avez peut-etre hesite a vous lancer dans le defi ' +
-                          '"21 jours pour remettre du mouvement".',
-                            '',
-                            'Saviez-vous que la sedentarite tue +5 millions de personnes ' +
-                          'par an ? Rester assis 8h par jour augmente de 147% le risque ' +
-                          'de maladie cardiovasculaire.',
-                            '',
-                            'Je comprends : il peut etre difficile de s\'engager sur ' +
-                          '21 jours d\'un coup.',
-                            '',
-                            'Mais peut-etre seriez-vous interesse(e) par ' +
-                          'l\'approche Fluance complete ?',
-                            '',
-                            'C\'est une approche plus douce et progressive : ' +
-                          'une nouvelle mini-serie de pratiques chaque semaine, toujours ' +
-                          'courtes (2 a 5 minutes), pour continuer a entretenir votre dos, ' +
-                          'vos epaules et votre energie.',
-                            '',
-                            'Fluance ne vous demande pas de forcer votre corps. Nous honorons ' +
-                          'vos tensions, vos resistances. C\'est en donnant a votre corps ' +
-                          'la permission de rester tel qu\'il est que le changement devient possible.',
-                            '',
-                            'Les 14 premiers jours sont offerts : vous pouvez tester sans ' +
-                          'engagement et decider ensuite si vous souhaitez continuer.',
-                            '',
-                            'Decouvrez cette approche :',
-                            completUrl,
-                          ].join('\n');
-                        } else if (daysAfterLast21joursPromo === 8) {
-                        // Deuxième email : relance
-                          emailSubject = 'Vous aimeriez continuer... mais vous hesitez ?';
-                          emailHtml =
-                          '<p>Bonjour' + namePart + ',</p>' +
-                          '<p>Vous avez peut-etre hesite a vous lancer dans le defi ' +
-                          '<strong>21 jours pour remettre du mouvement</strong>.</p>' +
-                          '<p><strong>L\'activite physique reguliere reduit le risque ' +
-                          'd\'Alzheimer de 30 a 40%.</strong> Chez les femmes traitees ' +
-                          'd\'un cancer du sein, 3h par semaine diminuent le risque de ' +
-                          'recidive de 20 a 50%.</p>' +
-                          '<p>Peut-etre que vous hesitez : manque de temps, peur de ne pas tenir, ' +
-                          'doute sur l\'utilite sur le long terme...</p>' +
-                          '<p>Avec l\'<strong>approche Fluance complete</strong>, ' +
-                          'vous recevez chaque semaine une nouvelle mini-serie. ' +
-                          'Les seances restent simples, courtes, et pensees ' +
-                          'pour s\'integrer a un quotidien charge.</p>' +
-                          '<p><strong>L\'approche complete ne vous demande pas d\'etre ' +
-                          'plus discipline(e).</strong> Elle vous invite a honorer votre ' +
-                          'corps, a votre rythme, sans forcer. C\'est la que la vraie ' +
-                          'transformation commence.</p>' +
-                          '<p><strong>Les 14 premiers jours sont offerts</strong> : ' +
-                          'testez sans engagement et decidez ensuite si vous ' +
-                          'souhaitez continuer.</p>' +
-                          '<p>Pour voir comment cela peut soutenir votre corps ' +
-                          'dans les prochaines semaines :</p>' +
-                          '<p><a href="' + completUrl + '">' +
-                          'Voir l\'approche Fluance complete</a></p>';
-
-                          emailText = [
-                            `Bonjour${namePart},`,
-                            '',
-                            'Vous avez peut-etre hesite a vous lancer dans le defi ' +
-                          '"21 jours pour remettre du mouvement".',
-                            '',
-                            'L\'activite physique reguliere reduit le risque ' +
-                          'd\'Alzheimer de 30 a 40%. Chez les femmes traitees ' +
-                          'd\'un cancer du sein, 3h par semaine diminuent le risque ' +
-                          'de recidive de 20 a 50%.',
-                            '',
-                            'Vous hesitez peut-etre : manque de temps, peur de ne pas tenir, ' +
-                          'doute sur l\'utilite sur le long terme.',
-                            '',
-                            'Avec l\'approche Fluance complete, vous recevez ' +
-                          'chaque semaine une nouvelle mini-serie. Les ' +
-                          'seances restent simples, courtes, et pensees ' +
-                          'pour s\'integrer a un quotidien charge.',
-                            '',
-                            'L\'approche complete ne vous demande pas d\'etre ' +
-                          'plus discipline(e). Elle vous invite a honorer votre ' +
-                          'corps, a votre rythme, sans forcer. C\'est la que la vraie ' +
-                          'transformation commence.',
-                            '',
-                            'Les 14 premiers jours sont offerts : testez sans ' +
-                          'engagement et decidez ensuite si vous souhaitez ' +
-                          'continuer.',
-                            '',
-                            'Pour voir comment cela peut soutenir votre corps ' +
-                          'dans les prochaines semaines :',
-                            completUrl,
-                          ].join('\n');
-                        } else {
-                        // Troisième email : dernier rappel
-                          emailSubject = 'Dernier rappel pour continuer avec l\'approche Fluance complete';
-                          emailHtml =
-                          '<p>Bonjour' + namePart + ',</p>' +
-                          '<p>Il y a quelques jours, je vous ai parle du defi ' +
-                          '<strong>21 jours pour remettre du mouvement</strong>.</p>' +
-                          '<p><strong>Votre liberte de mouvement est un pilier ' +
-                          'de votre sante. Prenez-en soin.</strong></p>' +
-                          '<p>Comment se sent votre corps aujourd\'hui ? Et ' +
-                          'comment aimeriez-vous qu\'il se sente dans 3 ou ' +
-                          '6 mois ?</p>' +
-                          '<p>Si vous souhaitez garder un elan, ' +
-                          'l\'<strong>approche Fluance complete</strong> peut ' +
-                          'devenir votre rituel hebdomadaire : une nouvelle ' +
-                          'mini-serie de pratiques chaque semaine, pour ' +
-                          'continuer a delier, renforcer et apaiser.</p>' +
-                          '<p>Fluance n\'est pas une methode qui vous force a ' +
-                          'changer. C\'est un espace ou votre corps peut enfin ' +
-                          'se sentir en securite pour lacher prise, semaine ' +
-                          'apres semaine.</p>' +
-                          '<p><strong>Les 14 premiers jours sont offerts</strong> : ' +
-                          'testez sans engagement et decidez ensuite si vous ' +
-                          'souhaitez continuer.</p>' +
-                          '<p>Ceci est un dernier rappel doux : si c\'est le ' +
-                          'bon moment pour vous, vous pouvez rejoindre ' +
-                          'l\'approche complete ici :</p>' +
-                          '<p><a href="' + completUrl + '">' +
-                          'Rejoindre l\'approche Fluance complete</a></p>';
-
-                          emailText = [
-                            `Bonjour${namePart},`,
-                            '',
-                            'Il y a quelques jours, je vous ai parle du defi ' +
-                          '"21 jours pour remettre du mouvement".',
-                            '',
-                            'Votre liberte de mouvement est un pilier de votre ' +
-                          'sante. Prenez-en soin.',
-                            '',
-                            'Comment se sent votre corps aujourd\'hui ? Et ' +
-                          'comment aimeriez-vous qu\'il se sente dans 3 ou ' +
-                          '6 mois ?',
-                            '',
-                            'Si vous souhaitez garder un elan, l\'approche ' +
-                          'Fluance complete peut devenir votre rituel ' +
-                          'hebdomadaire : une nouvelle mini-serie de ' +
-                          'pratiques chaque semaine, pour continuer a ' +
-                          'delier, renforcer et apaiser.',
-                            '',
-                            'Fluance n\'est pas une methode qui vous force a ' +
-                          'changer. C\'est un espace ou votre corps peut ' +
-                          'enfin se sentir en securite pour lacher prise, ' +
-                          'semaine apres semaine.',
-                            '',
-                            'Les 14 premiers jours sont offerts : testez sans ' +
-                          'engagement et decidez ensuite si vous souhaitez ' +
-                          'continuer.',
-                            '',
-                            'Ceci est un dernier rappel doux : si c\'est le ' +
-                          'bon moment pour vous, vous pouvez rejoindre ' +
-                          'l\'approche complete ici :',
-                            completUrl,
-                          ].join('\n');
-                        }
-
-                        await sendMailjetEmail(
-                            email,
-                            emailSubject,
-                            appendMarketingLegalFooterHtml(emailHtml, marketingContext.unsubscribeUrl),
-                            appendMarketingLegalFooterText(emailText, marketingContext.unsubscribeUrl),
-                            mailjetApiKey,
-                            mailjetApiSecret,
-                            'fluance@actu.fluance.io',
-                            'Cédric de Fluance',
-                            marketingContext.headers,
-                        );
-
-                        await db.collection('contentEmailsSent').doc(emailSentDocId).set({
-                          email: email,
-                          type: 'marketing_prospect_to_complet',
-                          day: dayForId,
-                          sentAt: FieldValue.serverTimestamp(),
-                        });
-
-                        console.log(`✅ Marketing email sent to ${email} for prospect→complet day ${dayForId}`);
-                        marketingEmailsSent++;
-                      }
-                    }
-                  }
-                }
-              } catch (contactError) {
-                console.error(`❌ Error processing contact ${email}:`, contactError);
-                errors++;
-              }
-            }
-          } else {
-            console.warn('⚠️ Could not fetch Mailjet contacts for marketing emails');
-          }
+          console.log(`📊 ${prospectContacts.length} contacts Mailjet chargés (paginés)`);
+          const marketingStats = await marketingEngine.runProspectSequences({
+            contacts: prospectContacts,
+            now,
+            deps: buildMarketingEngineDeps(mailjetApiKey, mailjetApiSecret),
+            options: {dailyCap: marketingEngine.DEFAULT_DAILY_CAP},
+          });
+          marketingEmailsSent = marketingStats.sent;
+          errors += marketingStats.errors;
+          console.log(`📈 Séquences prospects : ${JSON.stringify(marketingStats)}`);
         } catch (marketingError) {
-          console.error('❌ Error in marketing emails section:', marketingError);
-        // Ne pas faire échouer toute la fonction si la partie marketing échoue
+          console.error('❌ Error in marketing sequences section:', marketingError);
+          errors++;
         }
 
         // Email "réseaux sociaux" : 10 jours après le dernier email programmé
@@ -10704,180 +9914,74 @@ exports.sendNewContentEmails = onSchedule(
               console.error(`❌ Error processing user ${userId} for social networks email:`, userError);
             }
           }
-
-          // Traiter les prospects (Mailjet contacts)
-          try {
-            const auth = Buffer.from(`${mailjetApiKey}:${mailjetApiSecret}`).toString('base64');
-            const contactListUrl = 'https://api.mailjet.com/v3/REST/contact';
-            const listResponse = await fetch(contactListUrl, {
-              method: 'GET',
-              headers: {
-                'Authorization': `Basic ${auth}`,
-              },
-            });
-
-            if (listResponse.ok) {
-              const listData = await listResponse.json();
-              const contacts = listData.Data || [];
-
-              for (const contact of contacts) {
-                const email = contact.Email;
-                if (!email) continue;
-
-                try {
-                // Récupérer les propriétés du contact
-                  const contactDataUrl =
-                  `https://api.mailjet.com/v3/REST/contactdata/${encodeURIComponent(email.toLowerCase().trim())}`;
-                  const contactDataResponse = await fetch(contactDataUrl, {
-                    method: 'GET',
-                    headers: {
-                      'Authorization': `Basic ${auth}`,
-                    },
-                  });
-
-                  if (!contactDataResponse.ok) continue;
-
-                  const contactDataResult = await contactDataResponse.json();
-                  if (!contactDataResult.Data || contactDataResult.Data.length === 0) continue;
-
-                  const contactData = contactDataResult.Data[0];
-                  if (!contactData.Data) continue;
-
-                  // Parser les propriétés
-                  let properties = {};
-                  if (Array.isArray(contactData.Data)) {
-                    contactData.Data.forEach((item) => {
-                      if (item.Name && item.Value !== undefined) {
-                        properties[item.Name] = item.Value;
-                      }
-                    });
-                  } else if (typeof contactData.Data === 'object') {
-                    properties = contactData.Data;
-                  }
-
-                  const firstName = properties.firstname || contact.Name || '';
-                  const estClient = properties.est_client === 'True' || properties.est_client === true;
-                  const produitsAchetes = properties.produits_achetes || '';
-
-                  // Ignorer les clients (déjà traités plus haut)
-                  if (estClient || produitsAchetes.includes('21jours') || produitsAchetes.includes('complet')) {
-                    continue;
-                  }
-
-                  // Trouver le dernier email envoyé pour ce prospect
-                  // Note: On récupère tous les emails et on trie en mémoire pour éviter l'index composite
-                  const allEmailsQuery = await db.collection('contentEmailsSent')
-                      .where('email', '==', email)
-                      .get();
-
-                  if (allEmailsQuery.empty) continue;
-
-                  // Trouver le dernier email (avec sentAt le plus récent)
-                  let lastEmailSentAt = null;
-                  for (const doc of allEmailsQuery.docs) {
-                    const data = doc.data();
-                    if (data.sentAt) {
-                      const sentAtDate = data.sentAt.toDate ? data.sentAt.toDate() : new Date(data.sentAt);
-                      if (!lastEmailSentAt || sentAtDate > lastEmailSentAt) {
-                        lastEmailSentAt = sentAtDate;
-                      }
-                    }
-                  }
-
-                  if (!lastEmailSentAt) continue;
-
-                  // Calculer les jours depuis le dernier email
-                  const lastEmailDate = lastEmailSentAt;
-                  const daysSinceLastEmail = Math.floor((now - lastEmailDate) / (1000 * 60 * 60 * 24));
-
-                  // Envoyer si 10 jours se sont écoulés
-                  if (daysSinceLastEmail >= 10) {
-                    const emailSentDocId = `social_networks_${email.toLowerCase().trim()}`;
-                    const emailSentDoc = await db.collection('contentEmailsSent')
-                        .doc(emailSentDocId).get();
-
-                    if (!emailSentDoc.exists) {
-                      const marketingContext = await createMarketingUnsubscribeContext(email);
-                      if (!marketingContext) continue;
-
-                      const namePart = firstName ? ` ${firstName}` : '';
-                      const emailSubject = 'Fluance : on se retrouve sur les reseaux sociaux ?';
-                      const emailHtml =
-                      '<p>Bonjour' + namePart + ',</p>' +
-                      '<p>En complement des e-mails de Fluance, je vous invite aussi a ' +
-                      'rejoindre le <a href="https://t.me/+TsD5YCuHvLB7Bdft">groupe Telegram</a> ' +
-                      'ou le <a href="https://www.facebook.com/groups/fluanceio/">groupe Facebook</a> ' +
-                      'pour vous aider a prendre le reflexe de bouger en conscience ' +
-                      'regulierement et vous donner de l\'inspiration.</p>' +
-                      '<p>Fluance est aussi <a href="https://www.youtube.com/@fluanceio">YouTube</a> ' +
-                      'et <a href="https://www.instagram.com/fluanceio/">Instagram</a>.</p>' +
-                      '<p>Les liens des autres reseaux sont au pied de ' +
-                      '<a href="https://fluance.io/#reseaux-sociaux">cette page</a>.</p>' +
-                      '<p>Une bonne pratique et a bientot,<br>Cedric</p>';
-
-                      const emailText = [
-                        `Bonjour${namePart},`,
-                        '',
-                        'En complement des e-mails de Fluance, je vous invite aussi a ' +
-                      'rejoindre le groupe Telegram ou le groupe Facebook pour vous aider ' +
-                      'a prendre le reflexe de bouger en conscience regulierement et vous ' +
-                      'donner de l\'inspiration.',
-                        '',
-                        'Fluance est aussi YouTube et Instagram.',
-                        'Les liens des autres reseaux sont au pied de cette page.',
-                        '',
-                        'Une bonne pratique et a bientot,',
-                        'Cedric',
-                        '',
-                        'Liens:',
-                        'Groupe Telegram: https://t.me/+TsD5YCuHvLB7Bdft',
-                        'Groupe Facebook: https://www.facebook.com/groups/fluanceio/',
-                        'YouTube: https://www.youtube.com/@fluanceio',
-                        'Instagram: https://www.instagram.com/fluanceio/',
-                        'Site web: https://fluance.io/',
-                      ].join('\n');
-
-                      await sendMailjetEmail(
-                          email,
-                          emailSubject,
-                          appendMarketingLegalFooterHtml(emailHtml, marketingContext.unsubscribeUrl),
-                          appendMarketingLegalFooterText(emailText, marketingContext.unsubscribeUrl),
-                          mailjetApiKey,
-                          mailjetApiSecret,
-                          'fluance@actu.fluance.io',
-                          'Cédric de Fluance',
-                          marketingContext.headers,
-                      );
-
-                      await db.collection('contentEmailsSent').doc(emailSentDocId).set({
-                        email: email,
-                        type: 'social_networks',
-                        daysSinceLastEmail: daysSinceLastEmail,
-                        sentAt: FieldValue.serverTimestamp(),
-                      });
-
-                      console.log(
-                          `✅ Social networks email sent to ${email} ` +
-                      `(${daysSinceLastEmail} days after last email)`,
-                      );
-                      socialEmailsSent++;
-                    }
-                  }
-                } catch (contactError) {
-                  console.error(`❌ Error processing contact ${email} for social networks email:`, contactError);
-                }
-              }
-            }
-          } catch (prospectError) {
-            console.error('❌ Error processing prospects for social networks email:', prospectError);
-          }
         } catch (socialError) {
           console.error('❌ Error in social networks email section:', socialError);
         // Ne pas faire échouer toute la fonction si cette partie échoue
         }
 
+        // Boucle d'offres clients : une offre à la fois, jamais deux fois, jusqu'à
+        // avoir tout proposé (services/marketingSequences.js → OFFERS).
+        let offersSent = 0;
+        try {
+          const offerClients = [];
+          for (const userDoc of usersSnapshot.docs) {
+            const u = userDoc.data();
+            if (!u.email || u.isDemo === true) continue;
+            const prods = (u.products || []).filter((p) => p && p.name);
+            if (prods.length === 0) continue;
+            const email = u.email.toLowerCase().trim();
+            const names = prods.map((p) => p.name);
+            const purchaseDates = prods
+                .map((p) => toJsDate(p.purchasedAt) || toJsDate(p.startDate))
+                .filter(Boolean);
+            const lastPurchaseAt = purchaseDates.length ?
+              new Date(Math.max(...purchaseDates.map((d) => d.getTime()))) : null;
+
+            // Le flux post-défi (J+1/4/8) propose déjà l'approche complète.
+            const legacyProposed = [];
+            const challenge = prods.find((p) => p.name === '21jours');
+            const challengeStart = challenge ? (toJsDate(challenge.startDate) || lastPurchaseAt) : null;
+            if (challengeStart && marketingEngine.diffDays(challengeStart, now) > 30) {
+              legacyProposed.push('complet');
+            }
+
+            // Dernier email marketing reçu (hors emails de service du parcours).
+            const sentSnap = await db.collection('contentEmailsSent').where('email', '==', u.email).get();
+            let lastSentAt = null;
+            for (const doc of sentSnap.docs) {
+              const data = doc.data();
+              const isMarketing = /^(marketing|client_offer|social_networks)/.test(data.type || '');
+              const at = data.sentAt && data.sentAt.toDate ? data.sentAt.toDate() : null;
+              if (isMarketing && at && (!lastSentAt || at > lastSentAt)) lastSentAt = at;
+            }
+
+            offerClients.push({
+              email,
+              firstName: u.firstName || u.firstname || u.prenom ||
+                (typeof u.name === 'string' ? u.name.split(' ')[0] : ''),
+              products: names,
+              lastPurchaseAt,
+              legacyProposed,
+              lastSentAt,
+            });
+          }
+          const offerStats = await marketingEngine.runClientOffers({
+            clients: offerClients,
+            now,
+            deps: buildMarketingEngineDeps(mailjetApiKey, mailjetApiSecret),
+            options: {remaining: Math.max(0, marketingEngine.DEFAULT_DAILY_CAP - marketingEmailsSent)},
+          });
+          offersSent = offerStats.sent;
+          errors += offerStats.errors;
+          console.log(`🎁 Offres clients : ${JSON.stringify(offerStats)}`);
+        } catch (offersError) {
+          console.error('❌ Error in client offers section:', offersError);
+          errors++;
+        }
+
         console.log(`📧 Email job completed: ${emailsSent} sent (clients), ` +
         `${marketingEmailsSent} sent (marketing), ` +
+        `${offersSent} sent (client offers), ` +
         `${socialEmailsSent} sent (social networks), ` +
         `${emailsSkipped + marketingEmailsSkipped} skipped, ${errors} errors`);
 
@@ -10891,6 +9995,7 @@ exports.sendNewContentEmails = onSchedule(
                   message: `La séquence quotidienne s'est terminée avec des erreurs.\n\n` +
                     `Emails envoyés (clients) : ${emailsSent}\n` +
                     `Emails marketing : ${marketingEmailsSent}\n` +
+                    `Offres clients : ${offersSent}\n` +
                     `Emails réseaux sociaux : ${socialEmailsSent}\n` +
                     `Emails ignorés : ${emailsSkipped + marketingEmailsSkipped}\n` +
                     `Erreurs : ${errors}\n\n` +
@@ -10910,6 +10015,7 @@ exports.sendNewContentEmails = onSchedule(
           success: true,
           emailsSent,
           marketingEmailsSent,
+          offersSent,
           socialEmailsSent,
           emailsSkipped,
           marketingEmailsSkipped,
@@ -11738,6 +10844,9 @@ exports.sendOptInReminders = onSchedule(
                 redirectParam = '5joursofferts';
               } else if (sourceOptin === '2pratiques') {
                 optinContent = 'vos 2 pratiques Fluance offertes';
+              } else if (sourceOptin === freeAccountLogic.SOURCE) {
+                optinContent = 'votre compte Ma pratique Fluance';
+                redirectParam = freeAccountLogic.SOURCE;
               }
               confirmationUrl =
                 `https://fluance.io/confirm?email=${encodeURIComponent(email)}` +
@@ -13413,61 +12522,20 @@ exports.sendPromotionalEmails = onSchedule(
         let somatiqueSeasonalEmailsSent = 0;
         let errors = 0;
 
-        // Récupérer tous les contacts Mailjet
-        const auth = Buffer.from(`${mailjetApiKey}:${mailjetApiSecret}`).toString('base64');
-        const contactListUrl = 'https://api.mailjet.com/v3/REST/contact';
-        const listResponse = await fetch(contactListUrl, {
-          method: 'GET',
-          headers: {
-            'Authorization': `Basic ${auth}`,
-          },
-        });
-
-        if (!listResponse.ok) {
-          console.warn('⚠️ Could not fetch Mailjet contacts for promotional emails');
-          return;
-        }
-
-        const listData = await listResponse.json();
-        const contacts = listData.Data || [];
+        // Récupérer tous les contacts Mailjet (listing paginé : l'ancien appel sans
+        // `Limit` ne renvoyait que 10 contacts par défaut)
+        const contacts = await listAllMailjetContacts({apiKey: mailjetApiKey, apiSecret: mailjetApiSecret});
         console.log(`📊 Found ${contacts.length} contacts to check`);
 
         for (const contact of contacts) {
-          const email = contact.Email;
+          const email = contact.email;
           if (!email) continue;
 
           try {
-          // Récupérer les propriétés du contact
-            const contactDataUrl = `https://api.mailjet.com/v3/REST/contactdata/${encodeURIComponent(email.toLowerCase().trim())}`;
-            const contactDataResponse = await fetch(contactDataUrl, {
-              method: 'GET',
-              headers: {
-                'Authorization': `Basic ${auth}`,
-              },
-            });
-
-            if (!contactDataResponse.ok) continue;
-
-            const contactDataResult = await contactDataResponse.json();
-            if (!contactDataResult.Data || contactDataResult.Data.length === 0) continue;
-
-            const contactData = contactDataResult.Data[0];
-            if (!contactData.Data) continue;
-
-            // Parser les propriétés
-            let properties = {};
-            if (Array.isArray(contactData.Data)) {
-              contactData.Data.forEach((item) => {
-                if (item.Name && item.Value !== undefined) {
-                  properties[item.Name] = item.Value;
-                }
-              });
-            } else if (typeof contactData.Data === 'object') {
-              properties = contactData.Data;
-            }
+            const properties = contact.properties;
 
             // Récupérer le prénom
-            const firstName = properties.firstname || contact.Name || '';
+            const firstName = properties.firstname || contact.name || '';
 
             // Vérifier que ce n'est pas un client (ne pas envoyer aux clients)
             const estClient = properties.est_client === 'True' || properties.est_client === true;

@@ -12,7 +12,7 @@ ogImage: assets/img/cedric-bord-mer.jpg
 <!-- Full-width hero (background image) -->
 <section id="hero" class="relative min-h-[70vh] flex items-center justify-end px-6 md:px-12 pt-32 pb-20 overflow-hidden -mt-28">
   <div class="absolute inset-0 z-0">
-    {% image "assets/img/cedric-bord-mer.jpg", "Cédric by the sea", "w-full h-full object-cover", "eager" %}
+    {% image "assets/img/cedric-bord-mer.jpg", "Cédric by the sea", "w-full h-full object-cover", "eager", "high", "1000", "805" %}
     <div class="absolute inset-0" style="background: linear-gradient(to right, transparent, rgba(100, 142, 216, 0.7), rgba(100, 142, 216, 0.9));"></div>
     <div class="absolute inset-0 bg-black/30 md:bg-transparent"></div>
   </div>
@@ -69,6 +69,18 @@ ogImage: assets/img/cedric-bord-mer.jpg
     <p class="text-center text-[#3E3A35]/70 max-w-2xl mx-auto">
       When you feel like practicing more, choose the plan that suits you.
     </p>
+    <div class="max-w-2xl mx-auto rounded-xl border border-[#E6B84A]/60 bg-[#E6B84A]/10 p-4 text-sm text-[#3E3A35] space-y-1">
+      <p><strong>How do the 14 free days work?</strong></p>
+      <p>
+        You save a payment method (card, PayPal, Link or Amazon Pay) to get started, but
+        <strong>nothing is charged for 14 days</strong>. You can cancel in 1 click before the trial ends and pay nothing.
+        If you do not cancel, the plan you chose starts automatically.
+      </p>
+      <p class="text-[#3E3A35]/70">
+        Prices are in Swiss francs (CHF). If you pay in euros or another currency, your bank or PayPal converts at the
+        day's rate: you see the exact amount before confirming.
+      </p>
+    </div>
 
     <div class="grid grid-cols-1 md:grid-cols-2 gap-6 pt-6 items-stretch">
       <!-- Monthly -->
@@ -219,6 +231,51 @@ ogImage: assets/img/cedric-bord-mer.jpg
         <button type="button" onclick="window.FluancePayment ? window.FluancePayment.redirectToStripe('complet','ma_pratique_annuel','en',event) : (window.location.href='/en/discover-my-practice/')" class="mt-auto font-semibold text-fluance hover:underline text-left">→ Choose the year</button>
       </div>
     </div>
+  </section>
+
+  <!-- What you will find -->
+  <section class="mt-16 section-card bg-white p-8 md:p-10" aria-labelledby="inside-title">
+    <h2 id="inside-title" class="text-2xl md:text-3xl font-semibold text-fluance mb-3 text-center">What you will find</h2>
+    <p class="text-center text-[#3E3A35]/80 max-w-2xl mx-auto mb-8">
+      {{ practices | practiceCount }} practices of 3 to 15 minutes, to choose according to how you feel:
+    </p>
+    <ul class="grid grid-cols-2 md:grid-cols-5 gap-3 mb-8">
+      {%- for need in practices | practiceNeedStats %}
+      <li class="rounded-xl border border-fluance/15 bg-[#F5F7F6] p-4 text-center">
+        <span class="block text-2xl" aria-hidden="true">{{ need.icon }}</span>
+        <span class="block font-semibold text-[#3E3A35] mt-1">{{ need.label.en }}</span>
+        <span class="block text-sm text-[#3E3A35]/65">{{ need.count }} practices</span>
+      </li>
+      {%- endfor %}
+    </ul>
+    <div class="grid md:grid-cols-2 gap-8">
+      <div>
+        <h3 class="font-semibold text-[#3E3A35] mb-2">Included programs</h3>
+        <ul class="space-y-1 text-[#3E3A35]">
+          <li>✓ The 21-day movement challenge</li>
+          <li>✓ The complete-approach practices (week by week)</li>
+          <li>✓ SOS Back &amp; Neck</li>
+          <li>✓ New practices added over the weeks</li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="font-semibold text-[#3E3A35] mb-2">Try for free, no card needed</h3>
+        <ul class="space-y-1 text-[#3E3A35]">
+          {%- for practice in practices | freePractices %}
+          <li>▸ {{ practice.title.en }} <span class="text-sm text-[#3E3A35]/55">· {{ practice.durationMin }} min</span></li>
+          {%- endfor %}
+        </ul>
+        <p class="mt-3"><a href="/en/my-practice/" class="font-semibold text-fluance hover:underline">Open My Practice →</a></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Témoignages (avis réels de pratiquant·es) -->
+  <section class="mt-16" aria-labelledby="proof-title">
+    <h2 id="proof-title" class="text-2xl md:text-3xl font-semibold text-[#3E3A35] text-center">What people who practice say</h2>
+    {% set locale = 'en' %}
+    {% set testimonialsOnly = ['Flora Berset', 'Monique', 'Isabelle', 'Claire', 'Brigitte', 'Patricia'] %}
+    {% include "testimonials.njk" %}
   </section>
 
   <!-- A practice that adapts -->

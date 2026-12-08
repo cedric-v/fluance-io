@@ -1,9 +1,10 @@
 ---
 layout: false
-permalink: /emails/relance-5jours.html
+permalink: /emails/marketing-message.html
 ---
 <mjml>
   <mj-head>
+    <mj-preview>{{preheader}}</mj-preview>
     <mj-attributes>
       <mj-all font-family="Arial, sans-serif" />
       <mj-text font-size="16px" line-height="1.6" color="#333333" />
@@ -14,7 +15,7 @@ permalink: /emails/relance-5jours.html
     <mj-section background-color="#648ED8" padding="20px">
       <mj-column>
         <mj-text align="center" color="#ffffff" font-size="24px" font-weight="bold" padding="10px">
-          5 pratiques offertes pour libérer les tensions
+          {{title}}
         </mj-text>
       </mj-column>
     </mj-section>
@@ -24,19 +25,13 @@ permalink: /emails/relance-5jours.html
           Bonjour {{firstName}},
         </mj-text>
         <mj-text>
-          Vous avez découvert les 2 pratiques offertes. Découvrez maintenant <strong>5 jours de pratiques offertes</strong> !
+          {{bodyHtml}}
         </mj-text>
-        <mj-text>
-          Un programme court pour intégrer le mouvement dans votre quotidien.
-        </mj-text>
-        <mj-button href="https://fluance.io/#5jours" align="center" padding="20px">
-          Découvrir les 5 jours offerts
+        <mj-button href="{{ctaUrl}}" align="center" padding="20px">
+          {{ctaLabel}}
         </mj-button>
         <mj-text>
-          Au plaisir de vous accompagner !
-        </mj-text>
-        <mj-text>
-          Cédric
+          {{signature}}
         </mj-text>
       </mj-column>
     </mj-section>
@@ -53,4 +48,3 @@ permalink: /emails/relance-5jours.html
     </mj-section>
   </mj-body>
 </mjml>
-

@@ -235,6 +235,8 @@ eleventyExcludeFromCollections: true
           target = 'presentiel';
         } else if (redirectParam === 'stages' || sourceOptin === 'stages') {
           target = 'stages';
+        } else if (redirectParam === 'inscription_gratuite' || sourceOptin === 'inscription_gratuite') {
+          target = 'inscription_gratuite';
         } else if (sourceOptin && sourceOptin.includes('5joursofferts')) {
           target = '5joursofferts';
         } else if (redirectParam === 'achat21' || sourceOptin === 'achat21') {
@@ -247,7 +249,7 @@ eleventyExcludeFromCollections: true
             event: 'generate_lead',
             source: 'newsletter_optin',
             optin_type: target,
-            lead_type: target === 'presentiel' ? 'cours_presentiel' : (target === 'stages' ? 'stages' : (target === '5joursofferts' ? '5_jours' : '2_pratiques'))
+            lead_type: target === 'inscription_gratuite' ? 'compte_gratuit' : target === 'presentiel' ? 'cours_presentiel' : (target === 'stages' ? 'stages' : (target === '5joursofferts' ? '5_jours' : '2_pratiques'))
           });
           console.log('Opt-in conversion tracked:', target);
         }
@@ -262,6 +264,11 @@ eleventyExcludeFromCollections: true
           successSubtext.textContent = 'Vous serez informé(e) en priorité dès que les prochains stages seront annoncés dans votre région.';
           successCta.href = '/presentiel/prochains-stages/';
           successCtaText.textContent = 'Retour à la page des stages';
+        } else if (target === 'inscription_gratuite') {
+          successDescription.textContent = 'Votre adresse est confirmée : votre compte Ma pratique est vérifié.';
+          successSubtext.textContent = 'Retrouvez vos pratiques :';
+          successCta.href = '/ma-pratique/';
+          successCtaText.textContent = 'Ouvrir Ma pratique';
         } else if (target === '5joursofferts') {
           successSubtext.textContent = 'Accédez maintenant au jour 1 de vos 5 pratiques offertes :';
           successCta.href = '/cours-en-ligne/5jours/j1/';
