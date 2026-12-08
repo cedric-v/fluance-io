@@ -217,6 +217,45 @@ function calculatePriceWithDiscount(originalAmount, pricingOption, partnerCode =
   };
 }
 
+/** États d'un PaymentIntent où le client peut encore payer. */
+const RESUMABLE_PAYMENT_STATUSES = ['requires_payment_method', 'requires_confirmation', 'requires_action'];
+
+/**
+ * Réservation « en attente de paiement » déjà créée pour ce cours (paiement
+ * abandonné, retour arrière du navigateur) : si le paiement peut encore être
+ * finalisé et que l'option tarifaire est la même, on le reprend au lieu de
+ * répondre « déjà réservé ».
+ *
+ * @param {Object} existing  réservation existante (données Firestore)
+ * @param {Object} stripe    client Stripe (peut être null)
+ * @param {string} pricingOption option tarifaire de la nouvelle demande
+ * @returns {Promise<Object|null>} résultat à renvoyer au client, ou null
+ */
+async function findResumablePayment(existing, stripe, pricingOption) {
+  if (!existing || existing.status !== BOOKING_STATUS.PENDING || !stripe) return null;
+  if (!existing.stripeClientSecret || !existing.stripePaymentIntentId) return null;
+  if (existing.pricingOption !== pricingOption) return null;
+  try {
+    const paymentIntent = await stripe.paymentIntents.retrieve(existing.stripePaymentIntentId);
+    if (!paymentIntent || !RESUMABLE_PAYMENT_STATUSES.includes(paymentIntent.status)) return null;
+  } catch (error) {
+    console.warn('Cannot resume pending payment:', error.message);
+    return null;
+  }
+  return {
+    success: true,
+    status: 'pending_payment',
+    bookingId: existing.bookingId,
+    requiresPayment: true,
+    resumed: true,
+    clientSecret: existing.stripeClientSecret,
+    stripeClientSecret: existing.stripeClientSecret,
+    stripeCustomerId: existing.stripeCustomerId,
+    stripeSubscriptionId: existing.stripeSubscriptionId,
+    message: 'Reprenez le paiement pour confirmer la réservation.',
+  };
+}
+
 /**
  * Traite une réservation de manière transactionnelle
  * @param {Object} db - Instance Firestore
@@ -274,6 +313,16 @@ async function processBooking(db, stripe, courseId, userData, paymentMethod, pri
       const existingBookingSnapshot = await existingBookingQuery.get();
 
       if (!existingBookingSnapshot.empty) {
+        const existingDoc = existingBookingSnapshot.docs[0];
+        const resumed = await findResumablePayment(
+            {...existingDoc.data(), bookingId: existingDoc.data().bookingId || existingDoc.id},
+            stripe,
+            pricingOption,
+        );
+        if (resumed) {
+          console.log(`↩️ Resuming pending payment for booking ${resumed.bookingId}`);
+          return resumed;
+        }
         throw new Error('ALREADY_BOOKED');
       }
 
@@ -1308,6 +1357,7 @@ module.exports = {
   BOOKING_STATUS,
   getCourseAvailability,
   processBooking,
+  findResumablePayment,
   confirmBookingPayment,
   cancelBooking,
   notifyFirstInWaitlist,
