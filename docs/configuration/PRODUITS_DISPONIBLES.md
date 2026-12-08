@@ -5,7 +5,9 @@
 Le système supporte actuellement deux produits :
 
 1. **`"21jours"`** : Produit pour le défi 21 jours - **19 CHF**
-2. **`"complet"`** : Produit pour l'approche complète - **30 CHF/mois** ou **75 CHF/trimestre**
+2. **`"complet"`** : **Fluance Illimité** (approche complète en ligne) - **14.90 CHF/mois** ou **119 CHF/an**,
+   14 jours d'essai. Il **inclut** les pratiques du défi `21jours` et `sos-dos-cervicales` (accès complet).
+   Anciennes formules **historiques** (abonnés existants) : 30 CHF/mois et 75 CHF/trimestre.
 
 ## Utilisation
 
@@ -47,7 +49,8 @@ La fonction `determineProductFromAmount()` dans `functions/index.js` détermine 
 
 - **`"21jours"`** : Montant autour de **19 CHF** (20-25 CHF avec tolérance de conversion)
 - **`"complet"`** : 
-  - Montant autour de **30 CHF** (25-35 CHF) pour l'abonnement mensuel
+  - Montant autour de **14.90 CHF** (mensuel) ou **119 CHF** (annuel) pour Fluance Illimité
+  - Formules historiques : montant autour de **30 CHF** (25-35 CHF) pour l'abonnement mensuel
   - Montant autour de **75 CHF** (70-80 CHF) pour l'abonnement trimestriel
   - Montant >= 35 CHF (par défaut)
 

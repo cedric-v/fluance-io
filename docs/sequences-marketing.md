@@ -108,6 +108,20 @@ Jour = jours après l'ancre (0 = jour de l'ancre). `[DOI]` = adresse confirmée 
 | 48 [DOI] | `unlimited_last` | Rappel doux |
 | 62 [DOI] | `community` | Groupes Telegram / Facebook, YouTube, Instagram |
 
+### `free_account` (ancre : `date_optin`, comptes gratuits « Ma pratique »)
+
+Prioritaire sur `two_practices` et `blog`, après `five_days`.
+
+| Jour | Étape | Contenu |
+|---|---|---|
+| 1 | `first_practice` | Première pratique du jour (lien vers Ma pratique) |
+| 4 | `routine` | Favoris et rappels de pratique |
+| 10 [DOI] | `upgrade_intro` | Fluance Illimité, 14 jours offerts (carte demandée, rien prélevé pendant l'essai) |
+| 24 [DOI] | `upgrade_last` | Dernier mot, défi 21 jours inclus dans l'abonnement |
+
+L'adresse est vérifiée à la création du compte (email de confirmation) ; sans confirmation, seules les deux
+premières étapes (activation) partent.
+
 ### `five_days` (ancre : `serie_5jours_debut`, prioritaire sur `two_practices`)
 
 Jours 5, 9, 16 [DOI], 26 [DOI], 40 [DOI], 54 [DOI] : défi 21 jours (après les 5 jours) → questions pratiques
@@ -152,12 +166,15 @@ n'est plus perdu.
 ## Boucle d'offres clients
 
 Pour chaque utilisateur Firestore avec au moins un produit, une offre à la fois, **jamais deux fois**, dans
-cet ordre (`OFFERS`) : Défi 21 jours → Fluance Illimité → Fluance Pro. Seules des offres **en ligne** y
+cet ordre (`OFFERS`) : Défi 21 jours → Fluance Illimité → Fluance Pro (le défi est **sauté** pour un abonné
+Illimité, voir ci-dessous). Seules des offres **en ligne** y
 figurent (audience internationale) : le cours en présentiel à Granges-Paccot n'est pas proposé dans la boucle,
 la localisation des clients n'étant pas connue.
 
-- Le défi 21 jours et Fluance Illimité sont **deux offres complémentaires** : posséder l'une ne dispense
-  pas de proposer l'autre. Une offre déjà possédée n'est pas reproposée.
+- **Fluance Illimité inclut les pratiques du défi 21 jours** (accès complet, `getProtectedContent`). Le défi
+  ajoute le **cadre motivationnel** (emails quotidiens, date de départ, objectif 21 jours). Conséquences :
+  un abonné Illimité ne se voit **jamais** proposer le défi à la vente (`impliedBy: ['complet']`) ; l'inverse
+  (acheteur du défi → Illimité) reste proposé. Une offre déjà possédée n'est pas reproposée.
 - Délai minimal : 14 jours après le dernier achat, 10 jours entre deux offres.
 - Pour les acheteurs du 21 jours, « Fluance Illimité » est déjà proposé par le flux post-défi (J+1/4/8,
   `${userId}_21jours_to_complet_day_N`) : compté comme proposé 30 jours après le début du défi.
@@ -217,3 +234,9 @@ reportés au lendemain dans la fenêtre de rattrapage (compteur `deferredByCap` 
   avec autorisation).
 - DOI optionnel aussi sur les blogs (livrer la ressource avant confirmation) : à arbitrer, le DOI y protège
   contre les inscriptions frauduleuses sur des formulaires tiers.
+
+## Pistes : défi 21 jours pour les abonnés Illimité
+
+Le défi n'est pas vendu à un abonné (déjà inclus). Piste non implémentée : un email d'**activation** « votre
+abonnement inclut le défi, démarrez-le avec le cadre quotidien », sans prix ni achat, pour relancer l'engagement
+des abonnés. À mesurer (taux de démarrage du défi, rétention à 60 jours) avant de généraliser.

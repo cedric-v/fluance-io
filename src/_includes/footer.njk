@@ -146,13 +146,21 @@
 
     <div class="text-center text-sm pt-2 text-[#E6B84A]/70">
       &copy; {{ "now" | date('yyyy') }} Fluance. {% if locale == 'fr' %}Tous droits réservés.{% else %}All rights reserved.{% endif %}
+      {%- set isSalesPage = page.url and (
+        page.url.includes('/cours-en-ligne/') or
+        page.url.includes('/decouvrir-ma-pratique/') or
+        page.url.includes('/discover-my-practice/') or
+        page.url.includes('/online-courses/')
+      ) -%}
+      {% if not isSalesPage %}
       <div class="mt-1 opacity-60 text-[10px] leading-relaxed">
         {% if locale == 'fr' %}
-          Propulsé par une <a href="https://cedricv.com/fr/site-web-rapide/" target="_blank" rel="noopener nofollow" class="hover:underline">conception de votre site web en 1 semaine, sans frais fixes</a>
+          Site conçu par <a href="https://cedricv.com/fr/site-web-rapide/?utm_source=fluance.io&utm_medium=footer&utm_campaign=site-credit" target="_blank" rel="noopener nofollow" class="hover:underline">CedricV, création de site web rapide</a>
         {% else %}
-          Powered by <a href="https://cedricv.com/en/site-web-rapide/" target="_blank" rel="noopener nofollow" class="hover:underline">your website in 1 week, with no fixed costs</a>
+          Website by <a href="https://cedricv.com/en/site-web-rapide/?utm_source=fluance.io&utm_medium=footer&utm_campaign=site-credit" target="_blank" rel="noopener nofollow" class="hover:underline">CedricV, fast website creation</a>
         {% endif %}
       </div>
+      {% endif %}
     </div>
   </div>
 </footer>

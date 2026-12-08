@@ -137,6 +137,15 @@ const SEQUENCES = {
         legacyIds: (e) => [`social_networks_${e}`]},
     ],
   },
+  free_account: {
+    anchor: 'date_optin',
+    steps: [
+      {id: 'first_practice', day: 1, content: 'free-first-practice'},
+      {id: 'routine', day: 4, content: 'free-routine'},
+      {id: 'upgrade_intro', day: 10, content: 'free-upgrade-intro', needsConfirmation: true},
+      {id: 'upgrade_last', day: 24, content: 'free-upgrade-last', needsConfirmation: true},
+    ],
+  },
   five_days: {
     anchor: 'serie_5jours_debut',
     steps: [
@@ -190,6 +199,8 @@ function resolveSequence(props) {
   let site = null;
   if (sources.has('5joursofferts') && parseContactDate(props.serie_5jours_debut)) {
     key = 'five_days';
+  } else if (sources.has('inscription_gratuite')) {
+    key = 'free_account';
   } else if (sources.has('2pratiques')) {
     key = 'two_practices';
   } else {
@@ -253,14 +264,14 @@ function pickDueStep({steps, anchorDate, today, sentStepIds, lastSentAt, confirm
  * Catalogue d'offres proposées tour à tour aux clients, dans cet ordre.
  * Uniquement des offres accessibles à une audience internationale (en ligne) :
  * le cours en présentiel (Granges-Paccot) n'y figure pas, la localisation des
- * clients n'étant pas connue. Défi 21 jours et Fluance Illimité sont deux offres
- * complémentaires (l'une n'inclut pas l'autre).
- * `impliedBy` : l'offre est déjà incluse dans un produit possédé (aucune à ce jour).
+ * clients n'étant pas connue. Fluance Illimité inclut les pratiques du défi
+ * 21 jours : le défi n'est jamais proposé à la vente à un abonné.
+ * `impliedBy` : l'offre est déjà incluse dans un produit possédé.
  * `coveredByLegacy` : proposée par un flux existant (post-parcours 21 jours →
  * approche complète, J+1/4/8) : comptée comme déjà proposée.
  */
 const OFFERS = [
-  {id: '21jours', product: '21jours', impliedBy: []},
+  {id: '21jours', product: '21jours', impliedBy: ['complet']},
   {id: 'complet', product: 'complet', impliedBy: []},
   {id: 'pro', product: null, impliedBy: []},
 ];

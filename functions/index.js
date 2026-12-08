@@ -52,6 +52,7 @@ const {listAllMailjetContacts} = require('./services/mailjetContacts');
 
 // Import services nouveaux
 const {ensureStripePrice} = require('./services/stripePrices');
+const freeAccountLogic = require('./services/freeAccount');
 // Rendu des templates HTML d'emails (functions/emails/*.html)
 const {loadEmailTemplate} = require('./services/emailTemplates');
 
@@ -6071,8 +6072,9 @@ exports.createFreeAccount = onCall(
           console.error('MailJet list add error (free account):', listError);
         }
 
-        // Fusionner source_optin avec la valeur existante
-        let sourceOptin = 'inscription_gratuite';
+        // Propriétés existantes : fusion de source_optin, date_optin conservée,
+        // un client n'est jamais rétrogradé en prospect (voir services/freeAccount.js).
+        let existingProps = {};
         try {
           const propsResponse = await fetch(
               `https://api.mailjet.com/v3/REST/contactdata/${encodeURIComponent(normalizedEmail)}`,
@@ -6080,15 +6082,7 @@ exports.createFreeAccount = onCall(
           );
           if (propsResponse.ok) {
             const propsData = await propsResponse.json();
-            const existing = propsData?.Data?.[0]?.Data || [];
-            let current = '';
-            if (Array.isArray(existing)) {
-              const found = existing.find((d) => d.Name === 'source_optin');
-              current = found && found.Value ? found.Value : '';
-            }
-            const parts = String(current).split(',').map((s) => s.trim()).filter(Boolean);
-            if (!parts.includes('inscription_gratuite')) parts.push('inscription_gratuite');
-            sourceOptin = parts.join(',');
+            existingProps = freeAccountLogic.contactDataToMap(propsData?.Data?.[0]?.Data);
           }
         } catch (propReadError) {
           console.error('MailJet properties read error (free account):', propReadError);
@@ -6096,19 +6090,48 @@ exports.createFreeAccount = onCall(
 
         await updateMailjetContactProperties(
             normalizedEmail,
-            {
-              statut: 'prospect',
-              source_optin: sourceOptin,
-              date_optin: new Date().toISOString(),
-              est_client: 'False',
-              langue: langue,
-              ...(cleanFirstName ? {firstname: cleanFirstName} : {}),
-            },
+            freeAccountLogic.buildFreeAccountContactProps(existingProps, {langue, firstName: cleanFirstName}),
             process.env.MAILJET_API_KEY,
             process.env.MAILJET_API_SECRET,
         );
       } catch (mailjetError) {
         console.error('MailJet error (free account, non bloquant):', mailjetError);
+      }
+
+      // 5. Vérification de l'adresse (non bloquante : l'accès gratuit reste immédiat,
+      // mais les étapes de promotion de la séquence exigent la confirmation).
+      try {
+        const confirmationToken = generateUniqueToken();
+        const expirationDate = new Date();
+        expirationDate.setDate(expirationDate.getDate() + 7);
+        await db.collection('newsletterConfirmations').doc(confirmationToken).set({
+          email: normalizedEmail,
+          name: cleanFirstName,
+          createdAt: FieldValue.serverTimestamp(),
+          expiresAt: expirationDate,
+          confirmed: false,
+          reminderSent: false,
+          sourceOptin: freeAccountLogic.SOURCE,
+          locale: langue,
+          uid: userRecord.uid,
+        });
+        const confirmationUrl = `https://fluance.io/confirm?email=${encodeURIComponent(normalizedEmail)}` +
+          `&token=${confirmationToken}&redirect=${freeAccountLogic.SOURCE}`;
+        const mail = freeAccountLogic.buildVerificationEmail({
+          firstName: cleanFirstName, confirmationUrl, locale: langue,
+        });
+        await sendMailjetEmail(
+            normalizedEmail,
+            mail.subject,
+            loadEmailTemplate('confirmation-optin', {firstName: cleanFirstName, confirmationUrl}),
+            mail.text,
+            process.env.MAILJET_API_KEY,
+            process.env.MAILJET_API_SECRET,
+            'fluance@actu.fluance.io',
+            'Cédric de Fluance',
+        );
+      } catch (verifyError) {
+        console.error('Free account verification email error (non bloquant):', verifyError);
       }
 
       return {
@@ -6897,8 +6920,8 @@ exports.sendPracticeReminders = onSchedule(
             title: 'A little moment for you?',
             body: 'A short practice is waiting for you in Fluance.',
           } : {
-            title: 'Un petit moment pour toi ?',
-            body: 'Une pratique courte t’attend dans Fluance.',
+            title: 'Un petit moment pour vous ?',
+            body: 'Une pratique courte vous attend dans Fluance.',
           };
           const pushCount = await sendPushToUser(userDoc.ref, {
             title: pushCopy.title,
@@ -6941,14 +6964,14 @@ exports.sendPracticeReminders = onSchedule(
             footer: 'You receive this email because you enabled practice reminders. You can',
             footerLink: 'turn them off here',
           } : {
-            subject: 'Un petit moment pour toi ?',
-            title: 'Un petit moment pour toi ?',
+            subject: 'Un petit moment pour vous ?',
+            title: 'Un petit moment pour vous ?',
             greeting: `Bonjour ${firstName}`.trim(),
             body: lastNeed ?
-              'Ton corps a peut-être envie de quelques minutes de mouvement et de souffle. Fluance te propose une pratique courte, dans la continuité de ce qui t\'a fait du bien la dernière fois.' :
+              'Votre corps a peut-être envie de quelques minutes de mouvement et de souffle. Fluance vous propose une pratique courte, dans la continuité de ce qui vous a fait du bien la dernière fois.' :
               'Quelques minutes de mouvement, de souffle et de présence suffisent souvent à relâcher les tensions. Envie de pratiquer ?',
             cta: 'Ouvrir Ma pratique',
-            footer: 'Tu reçois cet email car tu as activé les rappels de pratique. Tu peux',
+            footer: 'Vous recevez cet email car vous avez activé les rappels de pratique. Vous pouvez',
             footerLink: 'les désactiver ici',
           };
 
@@ -7508,6 +7531,18 @@ exports.confirmNewsletterOptIn = onCall(
           confirmed: true,
           confirmedAt: FieldValue.serverTimestamp(),
         });
+
+        // Compte gratuit « Ma pratique » : l'adresse confirmée vérifie aussi le compte.
+        if (tokenData.sourceOptin === freeAccountLogic.SOURCE) {
+          try {
+            const authUser = await getAuth().getUserByEmail(email.toLowerCase().trim());
+            await getAuth().updateUser(authUser.uid, {emailVerified: true});
+            await db.collection('users').doc(authUser.uid).set(
+                {emailVerified: true, emailVerifiedAt: FieldValue.serverTimestamp()}, {merge: true});
+          } catch (verifyError) {
+            console.error('Error marking free account as verified:', verifyError.message);
+          }
+        }
 
         // Un nouveau consentement explicite réactive les communications
         // promotionnelles si la personne s'était désinscrite auparavant.
@@ -10520,6 +10555,9 @@ exports.sendOptInReminders = onSchedule(
                 redirectParam = '5joursofferts';
               } else if (sourceOptin === '2pratiques') {
                 optinContent = 'vos 2 pratiques Fluance offertes';
+              } else if (sourceOptin === freeAccountLogic.SOURCE) {
+                optinContent = 'votre compte Ma pratique Fluance';
+                redirectParam = freeAccountLogic.SOURCE;
               }
               confirmationUrl =
                 `https://fluance.io/confirm?email=${encodeURIComponent(email)}` +

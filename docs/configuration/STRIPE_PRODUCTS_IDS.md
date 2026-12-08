@@ -27,13 +27,18 @@ const session = await stripe.checkout.sessions.create({
 
 ---
 
-### Produit 2 : "complet" - Mensuel
+> **À jour (2026-12)** : l'offre en vente est **Fluance Illimité** (produit interne `complet`) à **14.90 CHF/mois**
+> ou **119 CHF/an**, avec **14 jours d'essai** (carte demandée, rien prélevé pendant l'essai ; `trial_period_days: 14`).
+> Ces deux prix sont auto-provisionnés (voir `functions/services/stripePrices.js`). Les prix 30 CHF/mois et
+> 75 CHF/trimestre ci-dessous sont **historiques** : ils restent actifs pour les abonnés existants mais ne sont plus proposés.
+
+### Produit 2 : "complet" - Mensuel (historique)
 
 - **Nom** : `Fluance en ligne - mensuel`
 - **Description** : `Accès hebdomadaire à une nouvelle mini-série de pratiques + la communauté`
 - **Product ID** : `prod_TakZyjf0f1F5Ej`
 - **Price ID** : `price_1SdZ4p2Esx6PN6y1bzRGQSC5`
-- **Montant** : 30.00 CHF/mois
+- **Montant** : 30.00 CHF/mois (historique, remplacé par 14.90 CHF/mois « Fluance Illimité »)
 - **Type** : Abonnement récurrent mensuel
 - **Identifiant interne** : `complet`
 
@@ -82,10 +87,10 @@ const session = await stripe.checkout.sessions.create({
 | Identifiant interne | Nom Stripe | Product ID | Price ID | Montant | Type |
 |---------------------|------------|------------|----------|---------|------|
 | `21jours` | Fluance : 21 jours pour remettre du mouvement | `prod_TakXdTP0UcMy9J` | `price_1SdZ2X2Esx6PN6y1wnkrLfSu` | 19.00 CHF | One-time |
-| `complet` | Fluance en ligne - mensuel | `prod_TakZyjf0f1F5Ej` | `price_1SdZ4p2Esx6PN6y1bzRGQSC5` | 30.00 CHF/mois | Subscription (monthly) |
-| `complet` | Fluance en ligne - trimestriel | `prod_TakbVXK9sDba9F` | `price_1SdZ6E2Esx6PN6y11qme0Rde` | 75.00 CHF/trimestre | Subscription (every 3 months) |
-| `complet` (variant `ma_pratique_mensuel`) | Fluance Ma pratique - mensuel | auto (`fluance_complet_ma_pratique_mensuel`) | auto-provisionné | 14.90 CHF/mois | Subscription (monthly) |
-| `complet` (variant `ma_pratique_annuel`) | Fluance Ma pratique - annuel | auto (`fluance_complet_ma_pratique_annuel`) | auto-provisionné | 119.00 CHF/an | Subscription (yearly) |
+| `complet` | Fluance en ligne - mensuel | `prod_TakZyjf0f1F5Ej` | `price_1SdZ4p2Esx6PN6y1bzRGQSC5` | 30.00 CHF/mois (historique) | Subscription (monthly) |
+| `complet` | Fluance en ligne - trimestriel | `prod_TakbVXK9sDba9F` | `price_1SdZ6E2Esx6PN6y11qme0Rde` | 75.00 CHF/trimestre (historique) | Subscription (every 3 months) |
+| `complet` (variant `ma_pratique_mensuel`) | Fluance Illimité - mensuel | auto (`fluance_complet_ma_pratique_mensuel`) | auto-provisionné | 14.90 CHF/mois | Subscription (monthly) |
+| `complet` (variant `ma_pratique_annuel`) | Fluance Illimité - annuel | auto (`fluance_complet_ma_pratique_annuel`) | auto-provisionné | 119.00 CHF/an | Subscription (yearly) |
 
 ### Offres « Ma pratique » (freemium)
 

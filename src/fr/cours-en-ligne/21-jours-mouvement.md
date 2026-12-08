@@ -24,7 +24,7 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
     </div>
     <div class="flex flex-col gap-4">
       <a href="#commander" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] text-center w-full">
-        Démarrer le challenge de 21 jours pour 19 CHF / équivalent €
+        Démarrer le challenge de 21 jours pour 19 CHF
       </a>
       <a href="#en-savoir-plus" class="btn-secondary border-[#F5F7F6]/80 text-[#F5F7F6] hover:bg-[#F5F7F6]/10 text-center">
         En savoir plus
@@ -260,8 +260,8 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
 
     <div class="pt-4 flex flex-col items-center gap-4">
         <a href="#commander" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] flex flex-col items-center text-center">
-          <span>Je rejoins ce challenge vers un chemin vers un corps libre de tensions</span>
-          <span class="text-sm font-normal opacity-90">19 CHF / équivalent €</span>
+          <span>Je rejoins le challenge vers un corps libre de tensions</span>
+          <span class="text-sm font-normal opacity-90">19 CHF</span>
         </a>
     </div>
 
@@ -294,7 +294,15 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
         </div>
         <div>
           <h3 class="text-lg font-semibold text-[#3E3A35] mb-2">Et si je souhaite continuer ensuite ?</h3>
-          <p class="text-[#3E3A35]">Vous pourrez rejoindre le cours hebdomadaire en ligne ou en présentiel et participer aux stages.</p>
+          <p class="text-[#3E3A35]">Vous pourrez rejoindre le cours hebdomadaire en ligne ou en présentiel et participer aux stages, ou continuer avec <a href="/decouvrir-ma-pratique/" class="text-fluance underline">Fluance Illimité</a> (14 jours offerts).</p>
+        </div>
+        <div>
+          <h3 class="text-lg font-semibold text-[#3E3A35] mb-2">Je suis abonné·e à Fluance Illimité : dois-je acheter le défi ?</h3>
+          <p class="text-[#3E3A35]">Non : les pratiques du défi sont <strong>incluses</strong> dans <a href="/decouvrir-ma-pratique/" class="text-fluance underline">Fluance Illimité</a>. Le défi apporte en plus le cadre de 21 jours, avec un contenu et un rendez-vous quotidiens.</p>
+        </div>
+        <div>
+          <h3 class="text-lg font-semibold text-[#3E3A35] mb-2">En quelle devise puis-je payer ?</h3>
+          <p class="text-[#3E3A35]">Le prix est de 19 CHF. Si vous payez en euros ou dans une autre devise, votre banque ou PayPal convertit au taux du jour : vous voyez le montant exact avant de valider.</p>
         </div>
       </div>
     </div>
@@ -321,8 +329,8 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
           </label>
         </div>
         <button onclick="window.FluancePayment.redirectToStripe('21jours', null, 'fr', event, document.getElementById('cross-sell-sos-dos-3').checked)" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] flex flex-col items-center text-center">
-          <span>Je rejoins ce challenge vers un chemin vers un corps libre de tensions</span>
-          <span class="text-sm font-normal opacity-90">19 CHF / équivalent €</span>
+          <span>Je rejoins le challenge vers un corps libre de tensions</span>
+          <span class="text-sm font-normal opacity-90">19 CHF</span>
         </button>
     </div>
     </div>
