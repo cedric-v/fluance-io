@@ -39,6 +39,18 @@ test('toutes les fonctions callable appelées par le front existent dans le code
   assert.deepEqual(missing, [], `Callables appelés par le site mais absents du code : ${missing.join(', ')}`);
 });
 
+test('toutes les fonctions HTTP appelées en direct (cloudfunctions.net/...) existent dans le code', () => {
+  const called = new Set();
+  for (const file of walk(SRC)) {
+    const text = fs.readFileSync(file, 'utf8');
+    for (const m of text.matchAll(/cloudfunctions\.net\/([A-Za-z0-9_]+)/g)) called.add(m[1]);
+  }
+  assert.ok(called.size > 3, 'le scan du front doit trouver des fonctions HTTP');
+  const code = FUNCTIONS_SOURCES.map((f) => fs.readFileSync(f, 'utf8')).join('\n');
+  const missing = [...called].filter((name) => !new RegExp(`exports\\.${name}\\s*=`).test(code));
+  assert.deepEqual(missing, [], `Fonctions HTTP appelées par le site mais absentes du code : ${missing.join(', ')}`);
+});
+
 test('createStripeCheckoutSession et validatePartnerCode sont exportées', () => {
   const code = fs.readFileSync(FUNCTIONS_SOURCES[0], 'utf8');
   assert.match(code, /exports\.createStripeCheckoutSession\s*=/);
