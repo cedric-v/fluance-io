@@ -21,7 +21,7 @@ Pour un envoi à date fixe (voeux, promotion de saison). Code : `functions/servi
 ## Campagne « fin d'année 2026 / début 2027 »
 | Id | Date | Public | Contenu | `utm_campaign` |
 |---|---|---|---|---|
-| `wishes_2026` | 2026-12-31 | tous (abonnés Illimité compris) | voeux + pratique « Ancrage et apaisement » (`/ma-pratique/?need=calme`, sans compte) | `voeux2026` |
+| `wishes_2026` | 2026-12-31 | tous (abonnés Illimité compris) | voeux + invitation à choisir une pratique dans « Ma pratique » (`/ma-pratique/`, la première pratique gratuite est offerte sans compte) | `voeux2026` |
 | `newyear_2027` | 2027-01-05 | tous sauf abonnés Illimité (`complet`) | Illimité (14 jours offerts, 14,90 CHF/mois ou 119 CHF/an) + défi 21 jours (19 CHF) sauf si déjà acheté | `newyear2027` |
 | `newyear_2027_reminder` | 2027-01-12 | destinataires de la promotion, sans `complet` | rappel doux, même offre | `newyear2027` |
 

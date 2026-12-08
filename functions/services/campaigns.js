@@ -23,8 +23,6 @@ const sequences = require('./marketingSequences');
 const CAMPAIGN_CATCH_UP_DAYS = 3;
 const SIGNATURE = 'Avec joie de vous retrouver dans cet élan,<br>Cédric';
 
-const MY_PRACTICE_CALM_URL = `${URLS.myPractice}?need=calme`;
-
 const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (c) => (
   {'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', '\'': '&#39;'}[c]));
 
@@ -40,17 +38,19 @@ function subjectWithName(firstName, text) {
 function wishes() {
   return {
     subject: 'Merci pour cette année, et une pratique pour la suivante',
-    preheader: '5 minutes pour déposer l\'année qui s\'achève.',
+    preheader: 'Une pratique courte, choisie selon votre besoin du moment.',
     title: 'Merci, et une pratique pour la suite',
     paragraphs: [
       'Au moment où l\'année se termine, je voulais simplement vous dire merci : merci de votre présence, ' +
         'de votre pratique et de votre confiance.',
       'Je vous souhaite une année 2027 plus douce pour votre corps, et plus légère pour votre tête.',
-      'Si vous avez 5 minutes avant de tourner la page, voici une pratique d\'<strong>ancrage et ' +
-        'd\'apaisement</strong> : pas d\'équipement, pas de préparation. Elle est offerte, sans compte à créer.',
+      'Si vous avez quelques minutes avant de tourner la page, je vous invite à choisir une pratique dans ' +
+        '<strong>Ma pratique</strong> : vous indiquez ce dont vous avez besoin (tendu, fatigué, mentalement ' +
+        'chargé, envie de bouger) et une pratique courte vous est proposée. La première est offerte, ' +
+        'sans compte à créer.',
     ],
-    ctaLabel: 'Prendre 5 minutes pour moi',
-    ctaUrl: MY_PRACTICE_CALM_URL,
+    ctaLabel: 'Choisir ma pratique',
+    ctaUrl: URLS.myPractice,
     signature: 'Belle fin d\'année à vous,<br>Cédric',
   };
 }
@@ -283,7 +283,6 @@ async function runCampaigns({contacts, clients, now, deps, options = {}}) {
 module.exports = {
   CAMPAIGNS,
   CAMPAIGN_CATCH_UP_DAYS,
-  MY_PRACTICE_CALM_URL,
   activeCampaigns,
   buildRecipients,
   runCampaigns,

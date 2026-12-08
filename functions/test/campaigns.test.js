@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  CAMPAIGNS, activeCampaigns, buildRecipients, runCampaigns, wishes, promo, reminder, MY_PRACTICE_CALM_URL,
+  CAMPAIGNS, activeCampaigns, buildRecipients, runCampaigns, wishes, promo, reminder,
 } = require('../services/campaigns');
 
 function fakeDb(initial = {}) {
@@ -193,9 +193,9 @@ test('contenu : prix exacts du site, et pas de défi proposé à qui l\'a déjà
   assert.match(without, /21 jours.*19 CHF/);
 });
 
-test('voeux : lien direct vers la pratique d\'apaisement, sans compte', () => {
-  assert.equal(MY_PRACTICE_CALM_URL, 'https://fluance.io/ma-pratique/?need=calme');
-  assert.equal(wishes().ctaUrl, MY_PRACTICE_CALM_URL);
+test('voeux : renvoient vers « Ma pratique », chacun choisit son besoin', () => {
+  assert.equal(wishes().ctaUrl, 'https://fluance.io/ma-pratique/');
+  assert.match(wishes().paragraphs.join(' '), /sans compte à créer/);
 });
 
 test('définitions : dates, audiences et UTM attendues', () => {
