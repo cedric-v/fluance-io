@@ -14,18 +14,27 @@ Pour un envoi à date fixe (voeux, promotion de saison). Code : `functions/servi
   limite à 200 emails/jour, transactionnels inclus. Une liste d'environ 500 contacts est donc envoyée sur
   **3 jours** (ex. 31/12, 1/1, 2/1) ; chaque adresse la reçoit une seule fois.
 - **Audience** : tous les contacts du compte Mailjet (liste principale 10524140), hors exclus des campagnes,
-  désinscrits, anglophones, et non confirmés (sauf clients), plus les clients Firestore.
+  désinscrits, anglophones et sans consentement (voir ci-dessous), plus les clients Firestore.
+- **Texte des voeux** : valable du 31 décembre au 4 janvier (« 2026 s'achève et 2027 commence »), car l'étalement
+  peut le faire arriver après le 1er janvier.
+- **Relance** : au moins 4 jours après la promotion reçue par la personne ; si l'envoi de la promotion a été étalé,
+  la relance l'est aussi (fenêtre jusqu'au 16 janvier).
 - **Pas d'email le même jour qu'un email de séquence ou d'offre** : l'adresse est reprise le lendemain.
   L'inverse n'est pas garanti : une séquence peut partir un ou deux jours après une campagne.
 - Désinscription marketing respectée ; contacts anglophones ignorés (contenu en français).
-- **Confirmation** : contacts confirmés (propriété Mailjet ou jeton DOI en base) ; les clients (achat) sont servis.
+- **Consentement** (double opt-in optionnel, décision du 2026-12-08) : sont servis les contacts confirmés
+  (propriété Mailjet ou jeton DOI en base), les clients (achat) et les **inscrits directs sur fluance.io non
+  confirmés** (`source_optin` = `2pratiques`, `5joursofferts` ou `inscription_gratuite`). Sont exclus les leads
+  des blogs non confirmés et les contacts sans source connue non confirmés. Pour la promotion et la relance,
+  c'est plus large que les séquences (dont les étapes Illimité exigent la confirmation) : choix assumé pour cette
+  campagne ; le lien de désinscription figure dans chaque email.
 - UTM : `utm_campaign` de la campagne, `utm_content` = id de la campagne (suivi : digest mensuel,
   `docs/sequences-marketing.md`).
 
 ## Campagne « fin d'année 2026 / début 2027 »
 | Id | Date | Public | Contenu | `utm_campaign` |
 |---|---|---|---|---|
-| `wishes_2026` | 2026-12-31 | tous (abonnés Illimité compris) | voeux + invitation à choisir une pratique dans « Ma pratique » (`/ma-pratique/`, la première pratique gratuite est offerte sans compte) | `voeux2026` |
+| `wishes_2026` | 2026-12-31 (jusqu'au 4 janvier selon le plafond) | tous (abonnés Illimité compris) | voeux + invitation à choisir une pratique dans « Ma pratique » (`/ma-pratique/`, la première pratique gratuite est offerte sans compte) | `voeux2026` |
 | `newyear_2027` | 2027-01-05 | tous sauf abonnés Illimité (`complet`) | Illimité (14 jours offerts, 14,90 CHF/mois ou 119 CHF/an) + défi 21 jours (19 CHF) sauf si déjà acheté | `newyear2027` |
 | `newyear_2027_reminder` | 2027-01-12 | destinataires de la promotion, sans `complet` | rappel doux, même offre | `newyear2027` |
 

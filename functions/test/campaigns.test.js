@@ -79,7 +79,27 @@ test('voeux : tous les confirmés, clients et abonnés compris ; ni non-confirm�
   });
   assert.deepEqual(sent.map((s) => s.email).sort(), ['abonne@example.com', 'client@example.com', 'prospect@example.com']);
   assert.equal(stats.sent, 3);
-  assert.match(sent[0].subject, /Merci pour cette année/);
+  assert.match(sent[0].subject, /Merci pour 2026/);
+});
+
+test('inscrits directs fluance.io non confirmés : servis ; blogs et sources inconnues non confirmés : exclus', async () => {
+  const {deps, sent} = makeDeps(fakeDb());
+  const raw = (email, source) => ({email, name: '', properties: {source_optin: source}});
+  await runCampaigns({
+    contacts: [
+      raw('deux@example.com', '2pratiques'),
+      raw('cinq@example.com', '5joursofferts'),
+      raw('gratuit@example.com', 'inscription_gratuite'),
+      raw('mixte@example.com', 'blog_vie-explosive,2pratiques'),
+      raw('blog@example.com', 'blog_vie-explosive'),
+      raw('inconnu@example.com', ''),
+    ],
+    clients: [],
+    now: day('2026-12-31'),
+    deps,
+  });
+  assert.deepEqual(sent.map((s) => s.email).sort(),
+      ['cinq@example.com', 'deux@example.com', 'gratuit@example.com', 'mixte@example.com']);
 });
 
 test('un client Firestore est servi même absent de Mailjet ; non confirmé mais confirmé en base : servi', async () => {
@@ -153,9 +173,10 @@ test('désinscrit : aucun envoi', async () => {
 
 test('relance : seulement les destinataires de la promotion, pas ceux qui ont acheté le défi depuis', async () => {
   const db = fakeDb({
-    'contentEmailsSent/campaign_newyear_2027_recu@example.com': {hasChallenge: false},
-    'contentEmailsSent/campaign_newyear_2027_achete@example.com': {hasChallenge: false},
-    'contentEmailsSent/campaign_newyear_2027_defi@example.com': {hasChallenge: true},
+    'contentEmailsSent/campaign_newyear_2027_recu@example.com': {hasChallenge: false, sentAt: new Date('2027-01-05')},
+    'contentEmailsSent/campaign_newyear_2027_achete@example.com': {hasChallenge: false, sentAt: new Date('2027-01-05')},
+    'contentEmailsSent/campaign_newyear_2027_defi@example.com': {hasChallenge: true, sentAt: new Date('2027-01-06')},
+    'contentEmailsSent/campaign_newyear_2027_recent@example.com': {hasChallenge: false, sentAt: new Date('2027-01-09')},
   });
   const {deps, sent} = makeDeps(db);
   await runCampaigns({
@@ -164,12 +185,15 @@ test('relance : seulement les destinataires de la promotion, pas ceux qui ont ac
       contact('achete@example.com', {produits_achetes: '21jours'}), // a acheté le défi après la promotion
       contact('defi@example.com', {produits_achetes: '21jours'}), // avait déjà le défi : relance Illimité
       contact('pasrecu@example.com'),
+      contact('recent@example.com'), // promotion reçue le 9 : trop récente le 12, reprise le 13
     ],
     clients: [],
     now: day('2027-01-12'),
     deps,
   });
   assert.deepEqual(sent.map((s) => s.email).sort(), ['defi@example.com', 'recu@example.com']);
+  await runCampaigns({contacts: [contact('recent@example.com')], clients: [], now: day('2027-01-13'), deps});
+  assert.equal(sent.at(-1).email, 'recent@example.com');
 });
 
 test('buildRecipients : fusion Mailjet + clients, produits cumulés', () => {
