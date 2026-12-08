@@ -306,7 +306,26 @@ async function runCampaigns({contacts, clients, now, deps, options = {}}) {
   return stats;
 }
 
+// Compte rendu quotidien pour l'admin (alerte de niveau info) : confirme qu'un envoi est bien parti
+// et combien de destinataires restent à servir. Null les jours sans envoi (les erreurs ont leur propre alerte).
+function dailyReport(stats, now = new Date()) {
+  if (!stats || !(stats.sent > 0)) return null;
+  const day = now.toISOString().slice(0, 10);
+  return {
+    subject: `Campagne Fluance : ${stats.sent} email(s) envoyé(s) le ${day}`,
+    message: `Campagne de fin d'année, compte rendu du ${day}.\n\n` +
+      `Envoyés : ${stats.sent}\n` +
+      `Reportés par le plafond (repris demain) : ${stats.deferredByCap || 0}\n` +
+      `Désinscrits écartés : ${stats.unsubscribed || 0}\n` +
+      `Erreurs : ${stats.errors || 0}\n\n` +
+      `Détail dans les logs Cloud Functions (« Campagnes »).`,
+    severity: stats.errors > 0 ? 'high' : 'info',
+    metadata: {sent: stats.sent, deferredByCap: stats.deferredByCap || 0, errors: stats.errors || 0},
+  };
+}
+
 module.exports = {
+  dailyReport,
   CAMPAIGNS,
   CAMPAIGN_CATCH_UP_DAYS,
   CAMPAIGN_DAILY_TOTAL_LIMIT,

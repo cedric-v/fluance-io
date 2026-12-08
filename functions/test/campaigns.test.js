@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const {
-  CAMPAIGNS, CAMPAIGN_DAILY_TOTAL_LIMIT, activeCampaigns, buildRecipients, runCampaigns, wishes, promo, reminder,
+  CAMPAIGNS, CAMPAIGN_DAILY_TOTAL_LIMIT, activeCampaigns, buildRecipients, runCampaigns, wishes, promo, reminder, dailyReport,
 } = require('../services/campaigns');
 
 function fakeDb(initial = {}) {
@@ -245,4 +245,14 @@ test('définitions : dates, audiences et UTM attendues', () => {
     ['newyear_2027', '2027-01-05', 'non_subscribers', 'newyear2027'],
     ['newyear_2027_reminder', '2027-01-12', 'non_subscribers', 'newyear2027'],
   ]);
+});
+
+test('dailyReport : rien les jours sans envoi, info si tout va bien, high en cas d\'erreur', () => {
+  assert.equal(dailyReport({sent: 0, errors: 0}), null);
+  assert.equal(dailyReport(null), null);
+  const ok = dailyReport({sent: 120, errors: 0, deferredByCap: 300, unsubscribed: 2}, new Date('2026-12-31T08:00:00Z'));
+  assert.equal(ok.severity, 'info');
+  assert.match(ok.subject, /120 email\(s\) envoyé\(s\) le 2026-12-31/);
+  assert.match(ok.message, /Reportés par le plafond \(repris demain\) : 300/);
+  assert.equal(dailyReport({sent: 10, errors: 1}).severity, 'high');
 });
