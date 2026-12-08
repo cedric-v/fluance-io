@@ -52,4 +52,4 @@ promotion qui n'ont pas acheté depuis (l'ouverture des emails n'est pas suivie)
 - Aperçu : `node scripts/campaign-preview.js` écrit les 3 emails en HTML dans un dossier temporaire.
 - Audience : `MAILJET_API_KEY=… MAILJET_API_SECRET=… node scripts/campaign-audience.js` compte les destinataires
   par campagne (lecture seule, aucun envoi).
-- Après : logs `🎄 Campagnes : {...}` du job du jour (envoyés, reportés par le plafond, désinscrits).
+- Après : chaque jour où la campagne envoie au moins un email, une alerte admin de niveau info (« Campagne Fluance : N email(s) envoyé(s) le … ») donne les envoyés, les reportés par le plafond et les erreurs ; rien les jours sans envoi. Détail dans les logs `🎄 Campagnes : {...}` du job du jour.

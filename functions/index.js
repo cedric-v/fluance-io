@@ -10161,6 +10161,11 @@ exports.sendNewContentEmails = onSchedule(
           campaignsSent = campaignStats.sent;
           errors += campaignStats.errors;
           if (campaignStats.active > 0) console.log(`🎄 Campagnes : ${JSON.stringify(campaignStats)}`);
+          const report = campaigns.dailyReport(campaignStats, now);
+          if (report) {
+            await sendAdminAlert(report, process.env.MAILJET_API_KEY, process.env.MAILJET_API_SECRET)
+                .catch((alertError) => console.error('❌ Erreur compte rendu campagne:', alertError.message));
+          }
         } catch (campaignError) {
           console.error('❌ Error in campaigns section:', campaignError);
           errors++;
