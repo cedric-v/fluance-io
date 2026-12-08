@@ -2531,6 +2531,7 @@ exports.webhookStripe = onRequest(
         'MAILJET_API_SECRET',
         'STRIPE_WEBHOOK_SECRET',
         'STRIPE_SECRET_KEY',
+        'RDV_CLARTE_NOTIFY_EMAIL',
       ],
     },
     async (req, res) => {

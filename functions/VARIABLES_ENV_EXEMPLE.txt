@@ -29,5 +29,5 @@ PAYPAL_CLIENT_SECRET=votre_client_secret_paypal_ici
 
 
 
-# RDV Clarté (cedricv.com) : destinataire de la notification d'achat + .ics (défaut : ADMIN_EMAIL)
+# RDV Clarté (cedricv.com) : destinataire de la notification d'achat + .ics. En production : secret Firebase (firebase functions:secrets:set RDV_CLARTE_NOTIFY_EMAIL), lié à webhookStripe. Repli : ADMIN_EMAIL
 RDV_CLARTE_NOTIFY_EMAIL=votre-adresse@example.com
