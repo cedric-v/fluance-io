@@ -2205,7 +2205,7 @@ async function handlePaymentFailure(invoice, subscription, customerEmail, apiKey
         if (isFirstPayment) {
           // Pour le premier paiement, créer un lien de paiement
           const checkoutSession = await stripe.checkout.sessions.create({
-            payment_method_types: ['card'],
+            allowed_payment_method_types: ['card'],
             line_items: [{
               price: subscription?.items?.data[0]?.price?.id || invoice.lines.data[0]?.price?.id,
               quantity: 1,
@@ -4195,7 +4195,7 @@ exports.createStripeCheckoutSession = onCall(
         if (lastName) metadata.lastName = lastName;
 
         // Créer la session Checkout
-        // NOTE : pour les paiements uniques, pas de payment_method_types → Stripe
+        // NOTE : pour les paiements uniques, pas de allowed_payment_method_types → Stripe
         // utilise la configuration par défaut du Dashboard (carte, Klarna, PayPal...).
         // Pour les ABONNEMENTS, on restreint explicitement les méthodes : Klarna
         // (et les autres BNPL) ne supporte PAS Checkout en mode abonnement et ne
@@ -4216,7 +4216,7 @@ exports.createStripeCheckoutSession = onCall(
         // abonnements ; Klarna non). SEPA exclu ici car l'abonnement est facturé
         // en CHF et SEPA ne supporte que l'EUR.
         if (mode === 'subscription') {
-          sessionParams.payment_method_types = ['card', 'link', 'paypal', 'amazon_pay'];
+          sessionParams.allowed_payment_method_types = ['card', 'link', 'paypal', 'amazon_pay'];
         }
 
         // Email du client (nécessaire pour les abonnements — envoi des factures)
