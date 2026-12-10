@@ -82,7 +82,7 @@ robots: noindex,follow
       <li>Les réponses dynamiques de l’API ne sont pas mises en cache.</li>
       <li>Le serveur MCP est volontairement en lecture seule ; la réservation passe par les routes REST protégées.</li>
       <li>Aucun endpoint OAuth/OIDC n’est encore publié. C’est un prérequis pour l’account linking (Meta AI Connectors) et les actions authentifiées au nom d’un utilisateur.</li>
-      <li>Le site publie des ressources markdown dédiées aux agents, sans négociation de contenu <code>Accept: text/markdown</code> sur les pages HTML.</li>
+      <li>Le site publie des ressources markdown dédiées aux agents, et chaque page publique est aussi disponible en Markdown via <code>Accept: text/markdown</code> sur son URL (ou en ajoutant <code>index.md</code>) ; le contenu complet est dans <code>/llms-full.txt</code>.</li>
     </ul>
   </article>
 </section>

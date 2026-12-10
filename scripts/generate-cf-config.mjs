@@ -60,8 +60,12 @@ const staticHeaders = [
   { path: '/en/*', headers: [
     'Link: </.well-known/api-catalog>; rel="api-catalog", </docs/api/>; rel="service-doc", </.well-known/agent-skills/index.json>; rel="describedby"; type="application/json"',
   ]},
-  { path: '/agent/*', headers: [
+  { path: '/*.md', headers: [
     'Content-Type: text/markdown; charset=utf-8',
+    'Cache-Control: public, max-age=3600, must-revalidate',
+  ]},
+  { path: '/llms-full.txt', headers: [
+    'Content-Type: text/plain; charset=utf-8',
     'Cache-Control: public, max-age=3600, must-revalidate',
   ]},
 ];

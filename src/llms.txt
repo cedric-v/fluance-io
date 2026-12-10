@@ -124,5 +124,6 @@ The site includes:
 - The remote MCP server is read-only; booking and account actions stay on the website or go through the keyed REST routes.
 - Dynamic API responses use `Cache-Control: no-store`; discovery metadata is cacheable for a short period.
 - Dedicated Markdown resources for agents also exist under `/agent/*.md`.
-- The site does not yet support full HTTP content negotiation returning Markdown on the same HTML page URLs when `Accept: text/markdown` is sent.
+- Every public page also has a Markdown version: send `Accept: text/markdown` on the page URL, or append `index.md` (e.g. `/fr/index.md`).
+- The full content of all public pages in one Markdown file: https://fluance.io/llms-full.txt
 - No OAuth/OIDC discovery metadata is published yet because no dedicated OAuth/OIDC authorization server is currently exposed for this public API surface.

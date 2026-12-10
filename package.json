@@ -7,13 +7,14 @@
     "dev:11ty": "cross-env ELEVENTY_ENV=dev eleventy --serve",
     "dev:css": "mkdir -p _site/assets/css && npx postcss ./src/assets/css/styles.css -o ./_site/assets/css/styles.css --watch",
     "build": "npm run build:unverified && npm run seo:audit",
-    "build:unverified": "cross-env ELEVENTY_ENV=prod npm-run-all build:css build:11ty build:js build:cf",
+    "build:unverified": "cross-env ELEVENTY_ENV=prod npm-run-all build:css build:11ty build:js build:md build:cf",
     "build:site": "cross-env ELEVENTY_ENV=prod npm run build:11ty",
     "prebuild": "npm-run-all validate validate:api",
     "validate": "node scripts/validate-frontmatter.mjs",
     "validate:api": "node scripts/validate-api-contract.mjs",
-    "test:worker": "npm --prefix cloudflare/api-proxy test",
+    "test:worker": "npm --prefix cloudflare/api-proxy test && node --test cloudflare/pages-worker/",
     "build:11ty": "eleventy",
+    "build:md": "node scripts/generate-markdown-mirror.mjs",
     "build:cf": "node scripts/generate-cf-config.mjs",
     "build:css": "cross-env NODE_ENV=production npx postcss ./src/assets/css/styles.css -o ./_site/assets/css/styles.css",
     "build:js": "terser src/assets/js/booking.js -c -m --ecma 2020 -o _site/assets/js/booking.js",
@@ -45,13 +46,14 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.0",
+    "cheerio": "^1.2.0",
     "html-minifier-next": "^9.0.0",
     "mjml": "^5.3.0",
     "postcss": "^8.5.26",
     "postcss-cli": "^12.0.0",
     "qrcode": "^1.5.4",
     "tailwindcss": "^4.3.0",
-    "wrangler": "^4.160.0"
+    "wrangler": "^4.173.1"
   },
   "overrides": {
     "@grpc/grpc-js": "1.14.7",
