@@ -543,11 +543,19 @@ jobs:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     steps:
+      # Checkout : scripts/indexnow.mjs et sa config (le build vient de l'artefact).
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
       - name: Download build artifact
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           name: build-artifact
           path: _site
+
+      # IndexNow : instantané du sitemap en ligne AVANT déploiement (voir scripts/indexnow.mjs).
+      - name: IndexNow — instantané du sitemap en ligne
+        run: node scripts/indexnow.mjs snapshot
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
@@ -555,6 +563,11 @@ jobs:
           apiToken: ${{ secrets.CF_API_TOKEN }}
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
           command: pages deploy _site --project-name=fluance-io
+
+      # Signale à Bing les seules URL modifiées ; n'échoue jamais le déploiement.
+      - name: IndexNow — signaler les URL modifiées
+        continue-on-error: true
+        run: node scripts/indexnow.mjs submit
 
   post-deploy:
     needs: deploy

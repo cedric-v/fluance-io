@@ -27,5 +27,7 @@ export default {
    * `fail` = garde-fou ; `off` pour un dépôt qui assume un fork.
    */
   vendorGuard: 'fail',
+  /** IndexNow (scripts/indexnow.mjs) : clé publique, servie à la racine du site. */
+  indexnow: { key: '9d387ae1ff2826710ee9c08e44b5e95a' },
   report: 'seo-report.json',
 };

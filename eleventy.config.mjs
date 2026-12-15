@@ -728,6 +728,8 @@ export default function (eleventyConfig) {
   });
 
   eleventyConfig.addPassthroughCopy({ "src/assets/img": "assets/img" });
+  // Clé IndexNow (scripts/indexnow.mjs) : publique, servie à la racine.
+  eleventyConfig.addPassthroughCopy({ "src/9d387ae1ff2826710ee9c08e44b5e95a.txt": "9d387ae1ff2826710ee9c08e44b5e95a.txt" });
   // Polices auto-hébergées (self-hosted fonts, cf. tools/selfhost-fonts.mjs)
   eleventyConfig.addPassthroughCopy({ "src/assets/fonts": "assets/fonts" });
   eleventyConfig.addPassthroughCopy({ "src/assets/css/fonts.css": "assets/css/fonts.css" });
