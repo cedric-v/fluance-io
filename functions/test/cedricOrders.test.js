@@ -103,3 +103,10 @@ test('cached card forms can still use Stripe Tax during rollout without assuming
   assert.throws(() => orders.validate(legacy), {code: 'invalid-argument'});
   assert.throws(() => orders.validate({...legacy, method: 'card', attemptId: 'new'}), {code: 'invalid-argument'});
 });
+
+test('consulting tax code only applies to the seven CedricV prices', () => {
+  const {PRICE_DEFINITIONS} = require('../services/stripePrices');
+  const consulting = Object.entries(PRICE_DEFINITIONS).filter(([, price]) => price.taxCode === 'txcd_20060048');
+  assert.equal(consulting.length, 7);
+  for (const [key] of consulting) assert.ok(orders.covers(key.split('_')[0]));
+});

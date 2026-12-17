@@ -18,6 +18,7 @@
  */
 
 // Définitions des prix (montants en centimes CHF)
+const CONSULTING_TAX_CODE = 'txcd_20060048';
 const PRICE_DEFINITIONS = {
   '21jours': {
     name: 'Fluance : 21 jours pour remettre du mouvement',
@@ -74,33 +75,39 @@ const PRICE_DEFINITIONS = {
     interval: {interval: 'month', interval_count: 1},
   },
   'focus-sos_unique': {
+    taxCode: CONSULTING_TAX_CODE,
     name: 'Focus SOS BDC - paiement unique',
     description: 'Accompagnement Focus SOS BDC (3x) - paiement unique',
     amount: 30000, // 300 CHF
   },
   'focus-sos_3x': {
+    taxCode: CONSULTING_TAX_CODE,
     name: 'Focus SOS BDC - 3x 100 CHF',
     description: 'Accompagnement Focus SOS BDC (3x) - mensuel, 3 échéances',
     amount: 10000, // 100 CHF/mois
     interval: {interval: 'month', interval_count: 1},
   },
   'croissance_unique': {
+    taxCode: CONSULTING_TAX_CODE,
     name: 'Accompagnement Croissance - paiement unique',
     description: 'Accompagnement individuel Croissance (3 sessions) - paiement unique',
     amount: 87500, // 875 CHF
   },
   'croissance_3x': {
+    taxCode: CONSULTING_TAX_CODE,
     name: 'Accompagnement Croissance - 3x 299 CHF',
     description: 'Accompagnement individuel Croissance (3 sessions) - mensuel, 3 échéances',
     amount: 29900, // 299 CHF/mois
     interval: {interval: 'month', interval_count: 1},
   },
   'immersion_unique': {
+    taxCode: CONSULTING_TAX_CODE,
     name: 'Accompagnement Immersion - paiement unique',
     description: 'Accompagnement individuel Immersion (7 sessions) - paiement unique',
     amount: 250000, // 2500 CHF
   },
   'immersion_3x': {
+    taxCode: CONSULTING_TAX_CODE,
     name: 'Accompagnement Immersion - 3x 850 CHF',
     description: 'Accompagnement individuel Immersion (7 sessions) - mensuel, 3 échéances',
     amount: 85000, // 850 CHF/mois
@@ -113,6 +120,7 @@ const PRICE_DEFINITIONS = {
     interval: {interval: 'month', interval_count: 1},
   },
   'diagnostic-digital_unique': {
+    taxCode: CONSULTING_TAX_CODE,
     name: 'Diagnostic Clarté - CedricV (750 CHF)',
     description: 'Diagnostic stratégique de votre écosystème digital (5h) - feuille de route priorisée',
     amount: 75000, // 750 CHF
@@ -167,6 +175,7 @@ async function provisionPrice(stripe, db, key, def) {
     await stripe.products.create({
       id: productId,
       name: def.name,
+      ...(def.taxCode ? {tax_code: def.taxCode} : {}),
       ...(def.description ? {description: def.description} : {}),
     });
   } catch (error) {
