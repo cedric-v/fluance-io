@@ -68,3 +68,11 @@ test('retry links retain TTC for legacy and current invoice prices', async () =>
     assert.equal(settings.automatic_tax.enabled, true);
   }
 });
+
+test('subscription price takes priority over invoice fallback in retry links', async () => {
+  const stripe = {prices: {retrieve: async () => stripePrice('complet_mensuel')}};
+  const subscription = {metadata: {variant: 'mensuel'}, items: {data: [{price: {id: 'monthly'}}]}};
+  const settings = await tax.retryItems(stripe, 'complet', subscription, {lines: {data: []}});
+  assert.deepEqual(settings.line_items, [{price: 'monthly', quantity: 1}]);
+  assert.equal(settings.automatic_tax.enabled, true);
+});
