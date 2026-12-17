@@ -259,6 +259,7 @@ async function ensureStripePrice(stripe, db, product, variant = null) {
 }
 
 module.exports = {
+  PRICE_DEFINITIONS,
   ensureStripePrice,
   getPriceKey,
   getSecretName,
