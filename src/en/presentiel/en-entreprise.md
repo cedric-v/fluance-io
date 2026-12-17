@@ -21,7 +21,7 @@ permalink: /en/presentiel/en-entreprise/
         <p class="text-lg text-[#3E3A35]">It is possible to offer them access to <strong>online courses</strong>, organize <strong>in-person sessions</strong>, or a combination of both approaches.</p>
         <p class="text-lg text-[#3E3A35]">Tell me what would do your colleagues good.</p>
         <div class="pt-2">
-          <a href="{{ '/en/contact/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex items-center gap-2">Let's talk about your team <span>→</span></a>
+          <a href="{{ '/en/contact/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex items-center gap-2">Get a proposal <span>→</span></a>
         </div>
       </div>
     </div>
