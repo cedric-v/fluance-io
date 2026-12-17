@@ -14,6 +14,13 @@ const invalid = () => {
   throw new HttpsError('invalid-argument', 'Invalid order details');
 };
 
+function businessFields(data, field) {
+  if (data.kind !== 'business') return data.method === 'card' ? {} : {company: '', vat: ''};
+  // Cached card forms did not send business fields.
+  const legacy = data.method === 'card' && data.billingVersion !== 2 && data.company === undefined;
+  return {company: field('company', legacy), vat: field('vat', true, 40)};
+}
+
 function validate(data) {
   if (!data) invalid();
   // Cached versions of payment.js only sent contact details. Checkout still
@@ -44,10 +51,9 @@ function validate(data) {
     firstName: field('firstName'), lastName: field('lastName'),
     netCHF: price.amount, estimatedTaxCHF: domestic ? Math.round(price.amount * 81 / 1000) : null,
   };
+  Object.assign(order, businessFields(data, field));
   if (method !== 'card') {
     Object.assign(order, {
-      company: kind === 'business' ? field('company') : '',
-      vat: kind === 'business' ? field('vat', true, 40) : '',
       street: field('street'), city: field('city'), postal: field('postal', !domestic, 20),
     });
   }
@@ -74,6 +80,10 @@ function configureCheckout(params, order, stripeProduct) {
       'Three monthly payments. Billing stops automatically after the third payment.' :
       'Trois mensualités. Les prélèvements cessent automatiquement après la troisième échéance.'}};
   }
+  // Keep declared billing details on Checkout only. Stripe Tax uses its own tax ID collection.
+  params.metadata = {...params.metadata};
+  if (order.company) params.metadata.company = order.company;
+  if (order.vat) params.metadata.declaredVat = order.vat;
   Object.assign(params.metadata, {kind: order.kind, declaredCountry: order.country, cedricOrder: 'v1'});
 }
 
@@ -109,8 +119,9 @@ async function recordCard(db, session) {
       reference: 'CV-' + hash(session.id).slice(0, 10).toUpperCase(),
       createdAt: new Date(), netCHF: session.amount_subtotal, totalCHF: session.amount_total,
       taxCHF: session.total_details?.amount_tax ?? 0, country: details.address?.country || '',
-      company: details.business_name || details.name || '', address: details.address || {},
-      vat: (details.tax_ids || []).map((t) => t.value).join(', '),
+      company: details.business_name || session.metadata.company || '', address: details.address || {},
+      vat: (details.tax_ids || []).map((t) => t.value).join(', ') || session.metadata.declaredVat || '',
+      vatFromFormOnly: Boolean(session.metadata.declaredVat && !details.tax_ids?.length),
     });
   });
 }
@@ -138,6 +149,7 @@ function messages(order, admin) {
       'Demande non réglée. Vérifier la TVA et envoyer la facture Odoo sous un jour ouvré. Délai de paiement de 10 jours.',
     title, order.method, order.locale, order.kind, order.firstName + ' ' + order.lastName,
     order.email, order.company, address.filter(Boolean).join(', '), order.vat && 'TVA ' + order.vat,
+    order.vatFromFormOnly && 'Numéro déclaré sur le formulaire uniquement. Vérifier avant facturation.',
     order.variant === '3x' && 'Première échéance sur trois',
     'HT ' + amount(order.netCHF),
     tax === null ? 'Fiscalité internationale à vérifier' :
