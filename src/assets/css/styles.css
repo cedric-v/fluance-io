@@ -66,7 +66,8 @@ body.page-transitioning {
   border-radius: 1.5rem;
   border: 1px solid rgba(122, 31, 61, 0.15);
   background: white;
-  box-shadow: 0 25px 60px rgba(15, 23, 42, 0.08);
+  /* Ombre chaude (brun doux) plutôt que gris ardoise. */
+  box-shadow: 0 1px 2px rgb(146 98 38 / 0.06), 0 24px 56px -24px rgb(146 98 38 / 0.28);
 }
 
 .cta-pill {
@@ -102,9 +103,31 @@ body.page-transitioning {
   color: #F5F7F6;
 }
 
+/* Témoignage : carte blanche à ombre chaude, guillemet souligné au surligneur doré. */
 .quote-card {
-  border-left: 4px solid var(--fluance-bordeaux);
-  padding-left: 1.5rem;
+  position: relative;
+  background: white;
+  border-radius: 1rem;
+  padding: 2.75rem 1.5rem 1.5rem;
+  box-shadow: 0 1px 2px rgb(146 98 38 / 0.06), 0 12px 32px -16px rgb(146 98 38 / 0.22);
+}
+
+.quote-card::before,
+.quote-mark {
+  font-family: Georgia, "Times New Roman", serif;
+  font-size: 2.5rem;
+  line-height: 1;
+  color: var(--fluance-bordeaux);
+  padding: 0 0.12em;
+  /* Le glyphe « “ » est en haut de sa boîte : le trait de surligneur passe derrière lui. */
+  background: linear-gradient(transparent 12%, rgba(230, 184, 74, 0.6) 12%, rgba(230, 184, 74, 0.6) 48%, transparent 48%);
+}
+
+.quote-card::before {
+  content: "\201C";
+  position: absolute;
+  top: 0.5rem;
+  left: 1.1rem;
 }
 
 .nav-blur {
@@ -458,4 +481,89 @@ main {
   .skeleton::after {
     animation: none;
   }
+}
+
+/* ============================================================
+   Chaleur (2026-12-17), même logique que cedricv.com :
+   sable = zones humaines (témoignages, présentation, CTA final),
+   blanc = cartes d'info, bordeaux = titres et footer, doré = boutons.
+   ============================================================ */
+.band-sand {
+  background-color: #f6eee2;
+}
+
+.section-card.band-sand {
+  background-color: #f6eee2;
+  border-color: rgba(146, 98, 38, 0.12);
+  box-shadow: 0 1px 2px rgb(146 98 38 / 0.06), 0 12px 32px -16px rgb(146 98 38 / 0.22);
+}
+
+/* Bande pleine largeur, à l'intérieur d'une section centrée (max-w-*). */
+.band-full {
+  width: 100vw;
+  margin-left: calc(50% - 50vw);
+}
+
+/* Voile de hero « lumière dorée » : ambre côté photo, bordeaux côté texte.
+   Mobile : le texte couvre toute la largeur, donc voile vertical plus couvrant. */
+.hero-warm {
+  background: linear-gradient(to bottom, rgba(232, 163, 61, 0.2) 0%, rgba(118, 34, 42, 0.62) 30%, rgba(110, 30, 40, 0.86) 100%);
+}
+
+@media (min-width: 768px) {
+  .hero-warm {
+    /* Bordeaux tiré vers le brun (moins de bleu) pour ne pas virer au violet sur le lac. */
+    background: linear-gradient(to right, rgba(232, 163, 61, 0.28) 0%, rgba(232, 163, 61, 0.14) 25%, rgba(118, 34, 42, 0.74) 55%, rgba(110, 30, 40, 0.9) 100%);
+  }
+}
+
+/* Bandeau de titre court (approche, philosophie) : titre centré, voile homogène. */
+.hero-warm-band {
+  background: linear-gradient(to right, rgba(232, 163, 61, 0.25), rgba(118, 34, 42, 0.58) 35%, rgba(118, 34, 42, 0.58) 65%, rgba(232, 163, 61, 0.25));
+}
+
+.signature-script {
+  font-family: "Snell Roundhand", "Bradley Hand", "Segoe Script", "Brush Script MT", cursive;
+  font-size: 2.25rem;
+  line-height: 1.1;
+  color: var(--fluance-bordeaux);
+}
+
+.avatar-warm {
+  /* !important : responsiveImage pose width:100% et aspect-ratio en style inline. */
+  width: 9rem !important;
+  height: 9rem !important;
+  aspect-ratio: 1 / 1 !important;
+  border-radius: 9999px;
+  object-fit: cover;
+  object-position: center 15%;
+  box-shadow: 0 8px 24px -12px rgb(146 98 38 / 0.45);
+}
+
+/* Encadrés d'info pratiques (accès, parking) : neutres et chauds. */
+.info-box {
+  background: white;
+  border: 1px solid rgba(146, 98, 38, 0.15);
+  border-radius: 0.75rem;
+  padding: 1rem 1.25rem;
+}
+
+.info-box-warning {
+  background: #fdf1ee;
+  border-color: rgba(185, 60, 40, 0.25);
+}
+
+/* Quand la page se termine par une bande sable, le footer s'y colle. */
+body:has(.band-sand-end) main {
+  padding-bottom: 0;
+}
+
+body:has(.band-sand-end) footer.bg-fluance {
+  margin-top: 0;
+}
+
+/* Mise en avant façon surligneur doré (ex. « première séance offerte »). */
+.mark-gold {
+  background: linear-gradient(transparent 55%, rgba(230, 184, 74, 0.5) 55%, rgba(230, 184, 74, 0.5) 90%, transparent 90%);
+  padding: 0 0.1em;
 }

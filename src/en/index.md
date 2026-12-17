@@ -12,8 +12,7 @@ markdownAlternate: /agent/home.md
 <section id="fond-cedric" class="relative min-h-screen flex items-center justify-end px-6 md:px-12 pt-32 pb-20 overflow-hidden -mt-28">
   <div class="absolute inset-0 z-0">
     {% responsiveImage "/assets/img/fond-cedric.jpg", "Cédric Vonlanthen by the lake", "100vw", "w-full h-full object-cover object-center md:object-right", "eager" %}
-    <div class="absolute inset-0 md:hidden" style="background-color: rgba(100, 142, 216, 0.8);"></div>
-    <div class="hidden md:block absolute inset-0" style="background: linear-gradient(to right, transparent, rgba(100, 142, 216, 0.7), rgba(100, 142, 216, 0.9));"></div>
+    <div class="absolute inset-0 hero-warm"></div>
   </div>
   <div class="relative z-10 max-w-2xl text-[#F5F7F6] space-y-8">
     <div class="space-y-4">
@@ -54,6 +53,32 @@ markdownAlternate: /agent/home.md
   </a>
 </section>
 
+<section class="band-sand">
+  <div class="max-w-6xl mx-auto px-6 md:px-12 py-16 space-y-10">
+  <div class="text-center space-y-4">
+    <h2 class="text-3xl font-semibold text-fluance">What they say</h2>
+  </div>
+  <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
+    <div class="quote-card">
+      <p class="italic text-[#3E3A35]">"It does me <strong>so much good</strong>!"</p>
+      <p class="text-sm text-[#3E3A35]/60 mt-2">— Sylvie Danielle</p>
+    </div>
+    <div class="quote-card">
+      <p class="italic text-[#3E3A35]">"This week the <strong>pain really decreased</strong>."</p>
+      <p class="text-sm text-[#3E3A35]/60 mt-2">— Monique</p>
+    </div>
+    <div class="quote-card">
+      <p class="italic text-[#3E3A35]">"Your method is so simple and fluid. It's <strong>pleasant</strong> and you <strong>don't feel like you have to make an effort</strong>."</p>
+      <p class="text-sm text-[#3E3A35]/60 mt-2">— Isabelle</p>
+    </div>
+    <div class="quote-card">
+      <p class="italic text-[#3E3A35]">"I <strong>enjoy</strong> <strong>reconnecting with my body</strong>."</p>
+      <p class="text-sm text-[#3E3A35]/60 mt-2">— Claire</p>
+    </div>
+  </div>
+  </div>
+</section>
+
 <section class="max-w-6xl mx-auto px-6 md:px-12 py-16 space-y-12">
   <div class="text-left space-y-4">
     <h3 class="text-2xl md:text-3xl font-semibold text-[#3E3A35]">A fluid synthesis of ancestral wisdom</h3>
@@ -77,33 +102,20 @@ markdownAlternate: /agent/home.md
   </div>
 </section>
 
-<section class="max-w-6xl mx-auto px-6 md:px-12 py-16 space-y-10">
-  <div class="text-center space-y-4">
-    <h2 class="text-3xl font-semibold text-fluance">What they say</h2>
-  </div>
-  <div class="grid md:grid-cols-2 lg:grid-cols-4 gap-6">
-    <div class="quote-card">
-      <p class="italic text-[#3E3A35]">"It does me <strong>so much good</strong>!"</p>
-      <p class="text-sm text-[#3E3A35]/60 mt-2">— Sylvie Danielle</p>
+<section class="band-sand band-sand-end">
+  <div class="max-w-4xl mx-auto px-6 md:px-12 py-16 space-y-10">
+  <div class="flex flex-col sm:flex-row items-center gap-6 sm:gap-8">
+    <div class="shrink-0">{% responsiveImage "/assets/img/cedric-fr.jpg", "Cédric Vonlanthen, founder of Fluance", "144px", "avatar-warm", "lazy" %}</div>
+    <div class="space-y-3 text-center sm:text-left">
+      <h2 class="text-3xl font-semibold text-fluance">Who guides you</h2>
+      <p class="text-lg text-[#3E3A35]">My name is Cédric. After years of martial arts, meditation and other disciplines, I still could not truly release my tensions. I created Fluance to get there, simply, through the body. I guide you with the same idea: move at your own pace and find lightness in your body again.</p>
+      <p class="text-lg text-[#3E3A35]/75">Looking forward to moving with you,</p>
+      <p class="signature-script">Cédric</p>
+      <p class="flex flex-col sm:flex-row gap-x-6 gap-y-1 justify-center sm:justify-start">
+        <a href="{{ '/en/presentiel/cours-hebdomadaires/' | relativeUrl }}" class="text-fluance font-semibold hover:underline">Your first in-person class is free&nbsp;→</a>
+        <a href="{{ '/en/contact/' | relativeUrl }}" class="text-fluance/80 hover:underline">A question? Write to me&nbsp;→</a>
+      </p>
     </div>
-    <div class="quote-card">
-      <p class="italic text-[#3E3A35]">"This week the <strong>pain really decreased</strong>."</p>
-      <p class="text-sm text-[#3E3A35]/60 mt-2">— Monique</p>
-    </div>
-    <div class="quote-card">
-      <p class="italic text-[#3E3A35]">"Your method is so simple and fluid. It's <strong>pleasant</strong> and you <strong>don't feel like you have to make an effort</strong>."</p>
-      <p class="text-sm text-[#3E3A35]/60 mt-2">— Isabelle</p>
-    </div>
-    <div class="quote-card">
-      <p class="italic text-[#3E3A35]">"I <strong>enjoy</strong> <strong>reconnecting with my body</strong>."</p>
-      <p class="text-sm text-[#3E3A35]/60 mt-2">— Claire</p>
-    </div>
-  </div>
-</section>
-
-<section class="max-w-6xl mx-auto px-6 md:px-12 py-16">
-  <div class="text-center space-y-4 mb-12">
-    <h2 class="text-3xl font-semibold text-fluance">Join the movement</h2>
   </div>
   <div class="flex flex-col sm:flex-row gap-4 justify-center">
     <a href="{{ '/en/contact/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] text-center flex flex-col">
@@ -114,5 +126,6 @@ markdownAlternate: /agent/home.md
       <span>Classes in Fribourg region (Switzerland)</span>
       <span class="text-sm font-normal opacity-90">in-person</span>
     </a>
+  </div>
   </div>
 </section>

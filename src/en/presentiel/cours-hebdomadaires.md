@@ -22,7 +22,7 @@ templateEngineOverride: njk
           <figcaption class="text-xs text-[#3E3A35]/60 mt-2 text-right italic">Clem Piller© for the duplex</figcaption>
         </figure>
         <p class="text-lg text-[#3E3A35] mb-6">
-          Want to discover the Fluance universe? Your <strong>first session is free</strong>.
+          Want to discover the Fluance universe? Your <strong class="mark-gold">first session is free</strong>.
         </p>
 
         <p class="text-lg text-[#3E3A35]">
@@ -68,10 +68,10 @@ templateEngineOverride: njk
       <div class="mt-6 pt-6 border-t border-fluance/20">
         <h3 class="text-xl font-semibold text-fluance mb-6 text-center">Our Pricing Options</h3>
         <div class="grid md:grid-cols-4 gap-6 mb-8">
-          <a href="{{ '/en/presentiel/reserver/' | relativeUrl }}" class="text-center p-4 rounded-xl border-2 border-green-200 bg-green-50 hover:shadow-lg hover:scale-105 transition-all cursor-pointer block">
-            <span class="inline-block bg-green-500 text-white text-xs px-3 py-1 rounded-full mb-3">FREE</span>
+          <a href="{{ '/en/presentiel/reserver/' | relativeUrl }}" class="text-center p-4 rounded-xl border-2 border-[#8bc34a]/50 band-sand hover:shadow-lg hover:scale-105 transition-all cursor-pointer block">
+            <span class="inline-block bg-[#8bc34a]/25 text-[#3E3A35] font-semibold text-xs px-3 py-1 rounded-full mb-3">FREE</span>
             <h4 class="font-semibold text-[#3E3A35] mb-1">Trial Class</h4>
-            <p class="text-2xl font-bold text-green-600 mb-2">Free</p>
+            <p class="text-2xl font-bold text-fluance mb-2">Free</p>
             <p class="text-sm text-[#3E3A35]/60">First session offered</p>
           </a>
           <a href="{{ '/en/presentiel/reserver/' | relativeUrl }}" class="text-center p-4 rounded-xl border-2 border-gray-200 hover:shadow-lg hover:scale-105 transition-all cursor-pointer block">
@@ -92,8 +92,8 @@ templateEngineOverride: njk
             <p class="text-sm text-[#3E3A35]/60">Unlimited for 6 months</p>
           </a>
         </div>
-        <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-xl text-center">
-          <p class="text-[#3E3A35]"><strong>Special launch offer for retirees:</strong> -50% on Flow Pass and Semester Pass with the code <span class="bg-yellow-200 px-2 py-0.5 rounded font-mono font-bold text-fluance">RETRAITE50</span></p>
+        <div class="p-4 band-sand border border-[#E6B84A]/40 rounded-xl text-center">
+          <p class="text-[#3E3A35]"><strong>Special launch offer for retirees:</strong> -50% on Flow Pass and Semester Pass with the code <span class="bg-[#E6B84A]/30 px-2 py-0.5 rounded font-mono font-bold text-fluance">RETRAITE50</span></p>
         </div>
       </div>
     </div>
@@ -132,7 +132,7 @@ templateEngineOverride: njk
           <h3 class="text-xl font-semibold text-fluance mb-2">How to access the class location?</h3>
           <p class="text-[#3E3A35] mb-4">The class location is easily accessible by bus and has many parking spaces nearby.</p>
           
-          <div class="bg-green-50 border-l-4 border-green-400 p-4 mb-4">
+          <div class="info-box mb-4">
             <h4 class="text-lg font-semibold text-fluance mb-3">Public Transportation</h4>
             <ul class="space-y-3 text-[#3E3A35] mb-3">
               <li><strong>Bus n°9 and 10</strong> – Fribourg, Plateau-de-Pérolles<br/>
@@ -149,7 +149,7 @@ templateEngineOverride: njk
             </p>
           </div>
           
-          <div class="bg-blue-50 border-l-4 border-blue-400 p-4 mb-4">
+          <div class="info-box mb-4">
             <h4 class="text-lg font-semibold text-fluance mb-3">PARKING AUTHORIZATIONS</h4>
             <ul class="space-y-2 text-[#3E3A35] mb-4">
               <li><strong>Yellow zone:</strong> only in front of the duplex, 4 spaces, parking authorized during your classes or your children's classes</li>
@@ -157,7 +157,7 @@ templateEngineOverride: njk
               <li><strong>White zones:</strong> above the commune, near the playground and library + in front of Chantemerle primary school, + 90 spaces, disc required 08:00-18:30 (including Saturday), maximum 2h</li>
             </ul>
           </div>
-          <div class="bg-red-50 border-l-4 border-red-400 p-4">
+          <div class="info-box info-box-warning">
             <h4 class="text-lg font-semibold text-fluance mb-3">PARKING PROHIBITIONS</h4>
             <ul class="space-y-2 text-[#3E3A35]">
               <li>It is <strong>strictly forbidden</strong> to park your car in the courtyard in front of the duplex (even if you stay there). Drop-off is tolerated.</li>
@@ -174,12 +174,14 @@ templateEngineOverride: njk
   </article>
 </section>
 
-<section id="google-review" class="max-w-6xl mx-auto px-6 md:px-12 pb-16" aria-labelledby="google-review-title">
+<section id="google-review" class="band-sand band-sand-end" aria-labelledby="google-review-title">
+  <div class="max-w-6xl mx-auto px-6 md:px-12 py-16">
   <div class="text-center space-y-4">
     <p class="cta-pill mx-auto bg-[#E6B84A]/20 text-fluance">Google review</p>
     <h2 id="google-review-title" class="text-3xl md:text-4xl font-semibold text-fluance">A participant's perspective</h2>
   </div>
   {% set testimonialsAuthor = "Flora Berset" %}
   {% include "testimonials.njk" %}
+  </div>
 </section>
 

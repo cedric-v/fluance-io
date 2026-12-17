@@ -22,7 +22,7 @@ templateEngineOverride: njk
           <figcaption class="text-xs text-[#3E3A35]/60 mt-2 text-right italic">Clem Piller© pour le duplex</figcaption>
         </figure>
         <p class="text-lg text-[#3E3A35] mb-6">
-          Envie de découvrir l'univers Fluance ? Votre <strong>première séance est offerte</strong>.
+          Envie de découvrir l'univers Fluance ? Votre <strong class="mark-gold">première séance est offerte</strong>.
         </p>
 
         <p class="text-lg text-[#3E3A35]">
@@ -68,10 +68,10 @@ templateEngineOverride: njk
       <div class="mt-6 pt-6 border-t border-fluance/20">
         <h3 class="text-xl font-semibold text-fluance mb-6 text-center">Nos formules</h3>
         <div class="grid md:grid-cols-4 gap-6 mb-8">
-          <a href="{{ '/presentiel/reserver/' | relativeUrl }}" class="text-center p-4 rounded-xl border-2 border-green-200 bg-green-50 hover:shadow-lg hover:scale-105 transition-all cursor-pointer block">
-            <span class="inline-block bg-green-500 text-white text-xs px-3 py-1 rounded-full mb-3">OFFERT</span>
+          <a href="{{ '/presentiel/reserver/' | relativeUrl }}" class="text-center p-4 rounded-xl border-2 border-[#8bc34a]/50 band-sand hover:shadow-lg hover:scale-105 transition-all cursor-pointer block">
+            <span class="inline-block bg-[#8bc34a]/25 text-[#3E3A35] font-semibold text-xs px-3 py-1 rounded-full mb-3">OFFERT</span>
             <h4 class="font-semibold text-[#3E3A35] mb-1">Cours d'essai</h4>
-            <p class="text-2xl font-bold text-green-600 mb-2">Gratuit</p>
+            <p class="text-2xl font-bold text-fluance mb-2">Gratuit</p>
             <p class="text-sm text-[#3E3A35]/60">Première séance offerte</p>
           </a>
           <a href="{{ '/presentiel/reserver/' | relativeUrl }}" class="text-center p-4 rounded-xl border-2 border-gray-200 hover:shadow-lg hover:scale-105 transition-all cursor-pointer block">
@@ -92,8 +92,8 @@ templateEngineOverride: njk
             <p class="text-sm text-[#3E3A35]/60">Illimité pendant 6 mois</p>
           </a>
         </div>
-        <div class="p-4 bg-yellow-50 border border-yellow-200 rounded-xl text-center">
-          <p class="text-[#3E3A35]"><strong>Offre spéciale lancement pour les retraités :</strong> -50 % sur le Flow Pass et le Pass Semestriel avec le code <span class="bg-yellow-200 px-2 py-0.5 rounded font-mono font-bold text-fluance">RETRAITE50</span></p>
+        <div class="p-4 band-sand border border-[#E6B84A]/40 rounded-xl text-center">
+          <p class="text-[#3E3A35]"><strong>Offre spéciale lancement pour les retraités :</strong> -50 % sur le Flow Pass et le Pass Semestriel avec le code <span class="bg-[#E6B84A]/30 px-2 py-0.5 rounded font-mono font-bold text-fluance">RETRAITE50</span></p>
         </div>
       </div>
     </div>
@@ -132,7 +132,7 @@ templateEngineOverride: njk
           <h3 class="text-xl font-semibold text-fluance mb-2">Comment accéder au lieu de cours ?</h3>
           <p class="text-[#3E3A35] mb-4">L'endroit de cours est facilement accessible en bus et de nombreuses places de parking l'entourent.</p>
           
-          <div class="bg-green-50 border-l-4 border-green-400 p-4 mb-4">
+          <div class="info-box mb-4">
             <h4 class="text-lg font-semibold text-fluance mb-3">Les transports en commun</h4>
             <ul class="space-y-3 text-[#3E3A35] mb-3">
               <li><strong>Bus n°9 et 10</strong> – Fribourg, Plateau-de-Pérolles<br/>
@@ -149,7 +149,7 @@ templateEngineOverride: njk
             </p>
           </div>
           
-          <div class="bg-blue-50 border-l-4 border-blue-400 p-4 mb-4">
+          <div class="info-box mb-4">
             <h4 class="text-lg font-semibold text-fluance mb-3">AUTORISATIONS DE PARKING</h4>
             <ul class="space-y-2 text-[#3E3A35] mb-4">
               <li><strong>Zone jaune :</strong> uniquement devant le duplex, 4 places, stationnement autorisé pendant vos cours ou ceux de vos enfants</li>
@@ -157,7 +157,7 @@ templateEngineOverride: njk
               <li><strong>Zones blanches :</strong> au-dessus de la commune, proches de la place de jeux et de la bibliothèque + devant l'école primaire de Chantemerle, + 90 places, disque nécessaire 08:00-18:30 (samedi compris), maximum 2h</li>
             </ul>
           </div>
-          <div class="bg-red-50 border-l-4 border-red-400 p-4">
+          <div class="info-box info-box-warning">
             <h4 class="text-lg font-semibold text-fluance mb-3">INTERDICTIONS DE PARKING</h4>
             <ul class="space-y-2 text-[#3E3A35]">
               <li>Il est <strong>strictement interdit</strong> d'arrêter sa voiture dans la cour devant le duplex (même si vous y restez). Le dépose-minute est toléré.</li>
@@ -174,12 +174,14 @@ templateEngineOverride: njk
   </article>
 </section>
 
-<section id="avis-google" class="max-w-6xl mx-auto px-6 md:px-12 pb-16" aria-labelledby="avis-google-title">
+<section id="avis-google" class="band-sand band-sand-end" aria-labelledby="avis-google-title">
+  <div class="max-w-6xl mx-auto px-6 md:px-12 py-16">
   <div class="text-center space-y-4">
     <p class="cta-pill mx-auto bg-[#E6B84A]/20 text-fluance">Avis Google</p>
     <h2 id="avis-google-title" class="text-3xl md:text-4xl font-semibold text-fluance">Une participante en parle</h2>
   </div>
   {% set testimonialsAuthor = "Flora Berset" %}
   {% include "testimonials.njk" %}
+  </div>
 </section>
 

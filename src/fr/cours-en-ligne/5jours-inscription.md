@@ -86,7 +86,7 @@ permalink: /cours-en-ligne/5jours/inscription/
     </div>
   </div>
 
-  <div class="section-card p-8 bg-white space-y-6">
+  <div class="section-card band-sand p-8 space-y-6">
     <h2 class="text-2xl font-semibold text-fluance text-center">Ce qu'ils en disent</h2>
     <div class="grid md:grid-cols-2 gap-6">
       <div class="quote-card">

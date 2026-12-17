@@ -12,7 +12,7 @@ templateEngineOverride: njk
   <header class="relative w-screen left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] -mt-28 mb-8 overflow-hidden" style="height: 300px;">
     <div class="absolute inset-0 z-0">
       {% responsiveImage "/assets/img/cedric-dehors-fluance-reduit.jpeg", "Cédric in the mountains", "100vw", "w-full h-full object-cover object-position-mobile" %}
-      <div class="absolute inset-0" style="background: linear-gradient(to right, transparent, rgba(100, 142, 216, 0.7), rgba(100, 142, 216, 0.9));"></div>
+      <div class="absolute inset-0 hero-warm-band"></div>
     </div>
     <div class="relative z-10 h-full flex flex-col items-center justify-center px-6 md:px-12 text-center">
       <h1 class="text-4xl font-semibold text-[#F5F7F6] drop-shadow-lg">The Fluance Approach</h1>
