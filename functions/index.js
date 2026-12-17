@@ -53,6 +53,7 @@ const {listAllMailjetContacts} = require('./services/mailjetContacts');
 // Import services nouveaux
 const {ensureStripePrice} = require('./services/stripePrices');
 const cedricOrders = require('./services/cedricOrders');
+const {attachTaxId} = require('./services/cedricTaxId');
 const fluanceTax = require('./services/fluanceTax');
 const {nextRdvClarteDate, buildRdvClarteIcs, TIMEZONE} = require('./services/rdvClarte');
 const freeAccountLogic = require('./services/freeAccount');
@@ -4421,6 +4422,7 @@ exports.createStripeCheckoutSession = onCall(
           const price = await stripe.prices.retrieve(priceId);
           cedricOrders.configureCheckout(sessionParams, order, price.product);
           sessionParams.customer_email = order.email;
+          await attachTaxId(stripe, sessionParams, order, request.data.attemptId);
           sessionParams.success_url = baseUrl + langPrefix + '/confirmation/?session_id={CHECKOUT_SESSION_ID}&produit=' + product;
           if (product !== 'diagnostic-digital') {
             sessionParams.cancel_url = baseUrl + langPrefix + '/accompagnement/formules/';
@@ -4480,8 +4482,9 @@ exports.createStripeCheckoutSession = onCall(
           url: session.url,
         };
       } catch (error) {
-        console.error('Error creating Stripe Checkout session:', error);
-        throw new HttpsError('internal', `Error creating checkout session: ${error.message}`);
+        if (error instanceof HttpsError) throw error;
+        console.error('Error creating Stripe Checkout session:', error.code, error.param);
+        throw new HttpsError('internal', 'Error creating checkout session');
       }
     });
 
