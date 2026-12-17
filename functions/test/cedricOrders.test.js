@@ -146,3 +146,36 @@ test('Stripe provision requests set the consulting code only on CedricV services
   assert.equal(prices[0].recurring.interval, 'month');
   assert.equal(products[1].tax_code, undefined);
 });
+
+test('card billing details survive checkout without a tax ID or Stripe business name', async () => {
+  const card = {...data, method: 'card', billingVersion: 2};
+  assert.throws(() => orders.validate({...card, company: '  '}), {code: 'invalid-argument'});
+  assert.equal(orders.validate({...card, billingVersion: undefined, company: undefined}).company, '');
+  for (const vat of ['', 'CHE-123.456.789 TVA']) {
+    const order = orders.validate({...card, vat});
+    const metadata = {...data};
+    delete metadata.company;
+    const params = {metadata};
+    orders.configureCheckout(params, order, 'prod_test');
+    assert.equal(metadata.company, undefined);
+    assert.equal(params.metadata.company, data.company);
+    assert.equal(params.tax_id_collection.enabled, true);
+    const {db, rows} = database();
+    const session = {id: 'cs_demo', metadata: params.metadata, customer_email: data.email,
+      customer_details: {name: 'Card holder'}, amount_subtotal: 75000, amount_total: 81075};
+    await orders.recordCard(db, session);
+    const saved = rows.get('cedricOrders/cs_demo');
+    assert.equal(saved.company, data.company);
+    assert.equal(saved.vat, vat);
+    assert.equal(saved.vatFromFormOnly, Boolean(vat));
+    await orders.recordCard(db, {...session, id: 'cs_native',
+      customer_details: {business_name: 'Stripe SA', tax_ids: [{value: 'CH123'}]}});
+    const native = rows.get('cedricOrders/cs_native');
+    assert.equal(native.company, 'Stripe SA');
+    assert.equal(native.vat, 'CH123');
+    assert.equal(native.vatFromFormOnly, false);
+  }
+  const privateOrder = orders.validate({...card, kind: 'private', vat: 'stale'});
+  assert.equal(privateOrder.company, undefined);
+  assert.equal(privateOrder.vat, undefined);
+});
