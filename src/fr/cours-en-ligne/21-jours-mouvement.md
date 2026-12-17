@@ -23,7 +23,7 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
     </div>
     <div class="flex flex-col gap-4">
       <a href="#commander" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] text-center w-full">
-        Démarrer le challenge de 21 jours pour 19 CHF
+        Démarrer le challenge de 21 jours pour 19 CHF (TVA incluse si applicable)
       </a>
       <a href="#en-savoir-plus" class="btn-secondary border-[#F5F7F6]/80 text-[#F5F7F6] hover:bg-[#F5F7F6]/10 text-center">
         En savoir plus
@@ -260,7 +260,7 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
     <div class="pt-4 flex flex-col items-center gap-4">
         <a href="#commander" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] flex flex-col items-center text-center">
           <span>Je rejoins le challenge vers un corps libre de tensions</span>
-          <span class="text-sm font-normal opacity-90">19 CHF</span>
+          <span class="text-sm font-normal opacity-90">19 CHF (TVA incluse si applicable)</span>
         </a>
     </div>
 
@@ -301,7 +301,7 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
         </div>
         <div>
           <h3 class="text-lg font-semibold text-[#3E3A35] mb-2">En quelle devise puis-je payer ?</h3>
-          <p class="text-[#3E3A35]">Le prix est de 19 CHF. Si vous payez en euros ou dans une autre devise, votre banque ou PayPal convertit au taux du jour : vous voyez le montant exact avant de valider.</p>
+          <p class="text-[#3E3A35]">Le prix est de 19 CHF (TVA incluse si applicable). Si vous payez en euros ou dans une autre devise, votre banque ou PayPal convertit au taux du jour : vous voyez le montant exact avant de valider.</p>
         </div>
       </div>
     </div>
@@ -329,7 +329,7 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
         </div>
         <button onclick="window.FluancePayment.redirectToStripe('21jours', null, 'fr', event, document.getElementById('cross-sell-sos-dos-3').checked)" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] flex flex-col items-center text-center">
           <span>Je rejoins le challenge vers un corps libre de tensions</span>
-          <span class="text-sm font-normal opacity-90">19 CHF</span>
+          <span class="text-sm font-normal opacity-90">19 CHF (TVA incluse si applicable)</span>
         </button>
     </div>
     </div>

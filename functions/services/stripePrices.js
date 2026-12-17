@@ -21,18 +21,21 @@
 const CONSULTING_TAX_CODE = 'txcd_20060048';
 const PRICE_DEFINITIONS = {
   '21jours': {
+    inclusive: true, taxCode: 'txcd_10000000',
     name: 'Fluance : 21 jours pour remettre du mouvement',
     description: 'Parcours de 21 mini-séries de pratiques Fluance, simples et libératrices',
     amount: 1900, // 19 CHF
     existingPriceId: 'price_1SdZ2X2Esx6PN6y1wnkrLfSu',
   },
   'sos-dos-cervicales': {
+    inclusive: true, taxCode: 'txcd_10000000',
     name: 'Fluance : SOS Dos & Cervicales',
     description: 'Programme ciblé SOS Dos & Cervicales (cross-sell)',
     amount: 1700, // 17 CHF
     existingPriceId: 'price_1SeWdF2Esx6PN6y1XlbpIObG',
   },
   'complet_mensuel': {
+    inclusive: true, taxCode: 'txcd_10000000',
     name: 'Fluance en ligne - mensuel',
     description: 'Accès hebdomadaire à une nouvelle mini-série de pratiques + la communauté',
     amount: 3000, // 30 CHF/mois
@@ -40,6 +43,7 @@ const PRICE_DEFINITIONS = {
     existingPriceId: 'price_1SdZ4p2Esx6PN6y1bzRGQSC5',
   },
   'complet_trimestriel': {
+    inclusive: true, taxCode: 'txcd_10000000',
     name: 'Fluance en ligne - trimestriel',
     description: 'Accès hebdomadaire à une nouvelle mini-série de pratiques + la communauté',
     amount: 7500, // 75 CHF / 3 mois
@@ -52,12 +56,14 @@ const PRICE_DEFINITIONS = {
   // manuellement). Pour figer un priceId existant, définir le secret
   // STRIPE_PRICE_ID_COMPLET_MA_PRATIQUE_MENSUEL / _ANNUEL.
   'complet_ma_pratique_mensuel': {
+    inclusive: true, taxCode: 'txcd_10000000',
     name: 'Fluance Illimité - mensuel',
     description: 'Accès à l\'ensemble des pratiques Fluance, recommandations et nouveaux contenus — abonnement mensuel',
     amount: 1490, // 14.90 CHF/mois
     interval: {interval: 'month', interval_count: 1},
   },
   'complet_ma_pratique_annuel': {
+    inclusive: true, taxCode: 'txcd_10000000',
     name: 'Fluance Illimité - annuel',
     description: 'Accès à l\'ensemble des pratiques Fluance, recommandations et nouveaux contenus — abonnement annuel',
     amount: 11900, // 119 CHF/an
@@ -126,11 +132,13 @@ const PRICE_DEFINITIONS = {
     amount: 75000, // 750 CHF
   },
   'flow_pass': {
+    inclusive: true, taxCode: 'txcd_50021003',
     name: 'Fluance - Flow Pass (10 séances)',
     description: 'Flow Pass : 10 séances de cours présentiel',
     amount: 21000, // 210 CHF
   },
   'semester_pass': {
+    inclusive: true, taxCode: 'txcd_50021003',
     name: 'Fluance - Pass Semestriel',
     description: 'Pass Semestriel : accès illimité aux cours présentiels pendant 6 mois',
     amount: 34000, // 340 CHF / 6 mois
@@ -189,6 +197,7 @@ async function provisionPrice(stripe, db, key, def) {
   const priceData = {
     product: productId,
     unit_amount: def.amount,
+    ...(def.inclusive ? {tax_behavior: 'inclusive'} : {}),
     currency: 'chf',
     ...(def.interval ? {recurring: def.interval} : {}),
   };

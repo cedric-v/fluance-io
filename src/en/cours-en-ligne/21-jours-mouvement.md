@@ -23,7 +23,7 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
     </div>
     <div class="flex flex-col gap-4">
       <a href="https://espace.fluance.io/par/21jours/bdc" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] text-center">
-        Start the 21-day challenge for 19 CHF
+        Start the 21-day challenge for 19 CHF (incl. VAT where applicable)
       </a>
       <a href="#learn-more" class="btn-secondary border-[#F5F7F6]/80 text-[#F5F7F6] hover:bg-[#F5F7F6]/10 text-center">
         Learn more
@@ -260,7 +260,7 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
     <div class="pt-4 flex justify-center">
         <a href="https://espace.fluance.io/par/21jours/bdc" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex flex-col items-center text-center">
           <span>I join the challenge towards a body free of tension</span>
-          <span class="text-sm font-normal opacity-90">19 CHF</span>
+          <span class="text-sm font-normal opacity-90">19 CHF (incl. VAT where applicable)</span>
         </a>
     </div>
 
@@ -301,7 +301,7 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
         </div>
         <div>
           <h3 class="text-lg font-semibold text-[#3E3A35] mb-2">Which currency can I pay in?</h3>
-          <p class="text-[#3E3A35]">The price is 19 CHF. If you pay in euros or another currency, your bank or PayPal converts at the day's rate: you see the exact amount before confirming.</p>
+          <p class="text-[#3E3A35]">The price is 19 CHF (incl. VAT where applicable). If you pay in euros or another currency, your bank or PayPal converts at the day's rate: you see the exact amount before confirming.</p>
         </div>
       </div>
     </div>
@@ -323,7 +323,7 @@ ogImage: assets/img/bienvenue-21-jour-bandeau.jpg
       <div class="pt-4 flex justify-center">
         <a href="https://espace.fluance.io/par/21jours/bdc" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex flex-col items-center text-center">
           <span>I join the challenge towards a body free of tension</span>
-          <span class="text-sm font-normal opacity-90">19 CHF</span>
+          <span class="text-sm font-normal opacity-90">19 CHF (incl. VAT where applicable)</span>
         </a>
     </div>
     </div>

@@ -12,6 +12,7 @@
 
 const {googleService} = require('./googleService');
 const {ensureStripePrice} = require('./stripePrices');
+const fluanceTax = require('./fluanceTax');
 const {getInvoiceClientSecret} = require('./stripeCompat');
 const crypto = require('crypto');
 
@@ -480,30 +481,9 @@ async function processBooking(db, stripe, courseId, userData, paymentMethod, pri
         // STRIPE LOGIC (Passerelle de paiement unique)
         // 8a. Pass Semestriel : Créer une Subscription Stripe (abonnement récurrent)
         if (pricingOption === 'semester_pass') {
-          // Créer ou récupérer le customer Stripe
-          let customer;
-          const customers = await stripe.customers.list({
-            email: userData.email.toLowerCase(),
-            limit: 1,
-          });
-
-          if (customers.data.length > 0) {
-            customer = customers.data[0];
-          } else {
-            customer = await stripe.customers.create({
-              email: userData.email.toLowerCase(),
-              name: `${userData.firstName} ${userData.lastName}`,
-              phone: userData.phone || undefined,
-              metadata: {
-                bookingId: bookingId,
-              },
-            });
-          }
-
-          // Récupérer le Price ID du Pass Semestriel
-          // (auto-provisioning : créé automatiquement dans Stripe si nécessaire,
-          //  ou réutilise le secret STRIPE_PRICE_ID_SEMESTER_PASS s'il est configuré)
           const semesterPassPriceId = await ensureStripePrice(stripe, db, 'semester_pass', null);
+          await fluanceTax.requireInclusive(stripe, semesterPassPriceId, 'semester_pass');
+          const customer = await fluanceTax.classCustomer(stripe, userData, bookingId);
 
           // Déterminer les méthodes de paiement acceptées
           // Pour les abonnements : Carte uniquement (TWINT ne supporte pas les abonnements récurrents)
@@ -540,13 +520,14 @@ async function processBooking(db, stripe, courseId, userData, paymentMethod, pri
               }
             } catch (error) {
               console.error('Error creating/retrieving Stripe coupon:', error);
-              // Continuer sans coupon si erreur (le montant sera quand même enregistré avec la remise dans Firestore)
+              throw error;
             }
           }
 
           // Créer la Subscription Stripe
           const subscriptionData = {
             customer: customer.id,
+            automatic_tax: {enabled: true},
             items: [{
               price: semesterPassPriceId,
             }],
@@ -609,7 +590,7 @@ async function processBooking(db, stripe, courseId, userData, paymentMethod, pri
           // SEPA : le moyen de paiement n'est plus forcé côté serveur (`payment_method_types` retiré
           // de l'API) ; il est proposé par le Payment Element s'il est activé dans le Dashboard.
 
-          const paymentIntent = await stripe.paymentIntents.create(paymentIntentData);
+          const paymentIntent = await fluanceTax.payForClass(stripe, paymentIntentData, bookingId);
 
           bookingData.stripePaymentIntentId = paymentIntent.id;
           bookingData.stripeClientSecret = paymentIntent.client_secret;
