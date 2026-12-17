@@ -41,21 +41,52 @@ test('both payment modes bind a customer with tax ID, retry safely and never sea
     assert.equal(params.customer, 'cus_new');
     assert.equal(params.customer_email, undefined);
     assert.equal(params.customer_update.address, 'auto');
-    assert.equal(params.tax_id_collection.enabled, true);
+    assert.equal(params.tax_id_collection.enabled, false);
+    assert.equal(params.automatic_tax.enabled, true);
   }
   await attachTaxId(stripe, {}, order, 'different-attempt');
   assert.equal(keys[0], keys[1]);
   assert.notEqual(keys[0], keys[2]);
 });
 
-test('without VAT, on private orders and for unmapped IDs, Checkout still collects natively', async () => {
-  for (const patch of [{vat: ''}, {kind: 'private'}, {country: 'US'}]) {
+test('private checkout skips the business prompt, cached forms keep it', async () => {
+  for (const kind of ['private', 'unknown', 'business']) {
     const params = {customer_email: order.email, tax_id_collection: {enabled: true}};
-    await attachTaxId({}, params, {...order, ...patch});
+    await attachTaxId({}, params, {...order, kind, company: ''});
     assert.equal(params.customer_email, order.email);
     assert.equal(params.customer, undefined);
-    assert.equal(params.tax_id_collection.enabled, true);
+    assert.equal(params.tax_id_collection.enabled, kind !== 'private');
   }
+});
+
+test('a freelancer without VAT keeps the business name and no tax ID is fabricated', async () => {
+  const stripe = {customers: {create: async (data) => {
+    assert.equal(data.business_name, order.company);
+    assert.equal(data.tax_id_data, undefined);
+    return {id: 'cus_freelancer'};
+  }}};
+  for (const vat of ['', 'local-number']) {
+    const params = {metadata: {}};
+    configureCheckout(params, order, 'prod_test');
+    await attachTaxId(stripe, params, {...order, country: 'US', vat});
+    assert.equal(params.customer, 'cus_freelancer');
+    assert.equal(params.tax_id_collection.enabled, Boolean(vat));
+    assert.equal(params.automatic_tax.enabled, true);
+  }
+});
+
+test('EU tax ID is attached before the collection prompt is disabled', async () => {
+  const params = {metadata: {}};
+  configureCheckout(params, order, 'prod_test');
+  const stripe = {customers: {create: async (data) => {
+    assert.equal(params.tax_id_collection.enabled, true);
+    assert.deepEqual(data.tax_id_data, [{type: 'eu_vat', value: 'DE123456789'}]);
+    return {id: 'cus_eu'};
+  }}};
+  await attachTaxId(stripe, params, {...order, country: 'DE', vat: 'DE123456789'});
+  assert.equal(params.tax_id_collection.enabled, false);
+  assert.equal(params.automatic_tax.enabled, true);
+  assert.deepEqual(params.customer_update, {address: 'auto'});
 });
 
 test('Stripe tax format errors point to the input and infrastructure failures propagate', async () => {

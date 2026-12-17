@@ -30,12 +30,18 @@ function taxId(country, vat) {
 }
 
 async function attachTaxId(stripe, params, order, attemptId) {
-  if (order.kind !== 'business' || !order.vat) return;
-  const id = taxId(order.country, order.vat);
-  if (!id) return; // Unmapped identifiers stay on the order. Checkout handles local formats.
+  if (order.kind === 'private') {
+    params.tax_id_collection = {enabled: false};
+    return;
+  }
+  // Legacy forms lack business details. Leave native collection available in that case.
+  if (order.kind !== 'business' || !order.company) return;
+  const id = order.vat ? taxId(order.country, order.vat) : null;
+  // For unmapped identifiers, Checkout can still offer local tax ID formats.
+  const nativeCollection = Boolean(order.vat && !id);
   const data = {
     name: order.company, business_name: order.company, individual_name: (order.firstName + ' ' + order.lastName).slice(0, 150),
-    email: order.email, address: {country: order.country}, tax_id_data: [id],
+    email: order.email, address: {country: order.country}, ...(id ? {tax_id_data: [id]} : {}),
   };
   // Never look up or modify a customer by unverified email. Deduplicate only retries.
   const key = createHash('sha256').update(JSON.stringify([attemptId || randomUUID(), data])).digest('hex');
@@ -48,7 +54,8 @@ async function attachTaxId(stripe, params, order, attemptId) {
   }
   delete params.customer_email;
   params.customer = customer.id;
-  params.customer_update = {address: 'auto', name: 'auto'};
+  params.customer_update = {address: 'auto', ...(nativeCollection ? {name: 'auto'} : {})};
+  params.tax_id_collection = {enabled: nativeCollection};
 }
 
 module.exports = {taxId, attachTaxId};
