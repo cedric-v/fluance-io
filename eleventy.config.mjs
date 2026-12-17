@@ -1,3 +1,4 @@
+import { gitLastmod } from './scripts/sitemap-lastmod.mjs';
 import i18n from "eleventy-plugin-i18n";
 import EleventyImage from "@11ty/eleventy-img";
 import htmlmin from "html-minifier-next";
@@ -9,6 +10,7 @@ import 'dotenv/config';
 const PATH_PREFIX = process.env.ELEVENTY_ENV === 'prod' ? "" : "";
 
 export default function (eleventyConfig) {
+  eleventyConfig.addFilter("gitLastmod", gitLastmod);
 
   // `options` (optionnel) permet d'ajuster les images héros plein écran :
   //   { widths: [...], quality: { webp: 72, avif: 45, jpeg: 72 } }

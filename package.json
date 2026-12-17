@@ -6,7 +6,7 @@
     "start": "npm-run-all --parallel dev:*",
     "dev:11ty": "cross-env ELEVENTY_ENV=dev eleventy --serve",
     "dev:css": "mkdir -p _site/assets/css && npx postcss ./src/assets/css/styles.css -o ./_site/assets/css/styles.css --watch",
-    "build": "npm run build:unverified && npm run seo:audit",
+    "build": "npm run build:unverified && npm run seo:audit && node scripts/indexnow.mjs manifest",
     "build:unverified": "cross-env ELEVENTY_ENV=prod npm-run-all build:css build:11ty build:js build:md build:cf",
     "build:site": "cross-env ELEVENTY_ENV=prod npm run build:11ty",
     "prebuild": "npm-run-all validate validate:api",
