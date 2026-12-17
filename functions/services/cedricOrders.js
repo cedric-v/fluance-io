@@ -14,6 +14,13 @@ const invalid = () => {
   throw new HttpsError('invalid-argument', 'Invalid order details');
 };
 
+function businessFields(data, field) {
+  if (data.kind !== 'business') return data.method === 'card' ? {} : {company: '', vat: ''};
+  // Cached card forms did not send business fields.
+  const legacy = data.method === 'card' && data.billingVersion !== 2 && data.company === undefined;
+  return {company: field('company', legacy), vat: field('vat', true, 40)};
+}
+
 function validate(data) {
   if (!data) invalid();
   // Cached versions of payment.js only sent contact details. Checkout still
@@ -44,15 +51,9 @@ function validate(data) {
     firstName: field('firstName'), lastName: field('lastName'),
     netCHF: price.amount, estimatedTaxCHF: domestic ? Math.round(price.amount * 81 / 1000) : null,
   };
-  if (kind === 'business') {
-    // Older card forms did not send business fields.
-    order.company = field('company', method === 'card' && data.billingVersion !== 2 && data.company === undefined);
-    order.vat = field('vat', true, 40);
-  }
+  Object.assign(order, businessFields(data, field));
   if (method !== 'card') {
     Object.assign(order, {
-      company: order.company || '',
-      vat: order.vat || '',
       street: field('street'), city: field('city'), postal: field('postal', !domestic, 20),
     });
   }
