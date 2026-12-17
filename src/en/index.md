@@ -1,11 +1,10 @@
 ---
 layout: base.njk
-title: Home
-ogTitle: "Release body tension through movement and breath"
-description: "Fluance: release tension, regain fluidity, mobility and serenity through a simple, natural approach based on movement, breath and play."
+title: "Release tension through movement"
+description: "Explore movement, breath and play at your own pace. Try two online sessions or join a class near Fribourg, Switzerland. No equipment needed."
 locale: en
 permalink: /en/
-ogImage: assets/img/accueil-miniature-EN.jpg
+ogImage: assets/img/fluance-mouvement-en.jpg
 markdownAlternate: /agent/home.md
 ---
 
