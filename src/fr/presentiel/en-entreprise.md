@@ -19,7 +19,7 @@ permalink: /presentiel/en-entreprise/
       <div class="w-full md:w-3/5 md:order-2 space-y-6">
         <p class="text-lg text-[#3E3A35]">Moins de <strong>stress</strong>, moins de <strong>tensions physiques</strong>, plus de <strong>productivité</strong>. Offrez à vos équipes une palette d'<strong>outils concrets</strong> pour transformer leur quotidien au travail.</p>
         <p class="text-lg text-[#3E3A35]">Il est possible de leur offrir un accès aux <strong>cours en ligne</strong>, d'organiser des <strong>sessions en présentiel</strong> ou une combinaison des deux approches.</p>
-        <p class="text-lg text-[#3E3A35]">Veuillez pour cela adresser une demande via la <strong>page de contact</strong>.</p>
+        <p class="text-lg text-[#3E3A35]">Dites-moi ce qui vous ferait du bien, je vous propose une formule adaptée.</p>
         <div class="pt-2">
           <a href="{{ '/contact/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex items-center gap-2">Parlons de votre équipe <span>→</span></a>
         </div>
