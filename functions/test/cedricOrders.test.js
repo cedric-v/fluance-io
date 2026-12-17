@@ -110,3 +110,39 @@ test('consulting tax code only applies to the seven CedricV prices', () => {
   assert.equal(consulting.length, 7);
   for (const [key] of consulting) assert.ok(orders.covers(key.split('_')[0]));
 });
+
+test('Swiss invoice, diagnostic and English installment notifications preserve totals and status', () => {
+  const order = {...orders.validate(data), reference: 'CV-TEST'};
+  const mail = orders.messages(order, 'admin@example.org');
+  assert.match(mail.admin.body, /TVA estimée 60.75 CHF · Total 810.75 CHF/);
+  assert.match(mail.client.body, /Demande reçue/);
+  assert.doesNotMatch(mail.client.body, /Paiement reçu/);
+  const paid = {...order, method: 'card', taxCHF: 6075, totalCHF: 81075};
+  assert.match(orders.messages(paid, 'admin@example.org').client.body, /votre diagnostic/);
+  const split = {...paid, variant: '3x', locale: 'en', product: 'croissance', totalCHF: 32322};
+  const receipt = orders.messages(split, 'admin@example.org').client;
+  assert.match(receipt.subject, /Growth/);
+  assert.match(receipt.body, /Payment 1 of 3/);
+  assert.match(receipt.body, /323.22 CHF/);
+});
+
+test('Stripe provision requests set the consulting code only on CedricV services', async () => {
+  const {ensureStripePrice} = require('../services/stripePrices');
+  const products = [];
+  const prices = [];
+  const stripe = {
+    products: {create: async (input) => products.push(input)},
+    prices: {create: async (input) => {
+      prices.push(input);
+      return {id: 'price_test'};
+    }},
+  };
+  const cache = {get: async () => ({exists: false}), set: async (value) => assert.equal(value.priceId, 'price_test')};
+  const db = {collection: () => ({doc: () => cache})};
+  await ensureStripePrice(stripe, db, 'immersion', '3x');
+  await ensureStripePrice(stripe, db, 'site-vitrine', '5x');
+  assert.equal(products[0].tax_code, 'txcd_20060048');
+  assert.equal(prices[0].unit_amount, 85000);
+  assert.equal(prices[0].recurring.interval, 'month');
+  assert.equal(products[1].tax_code, undefined);
+});

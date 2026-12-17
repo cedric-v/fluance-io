@@ -115,6 +115,14 @@ async function recordCard(db, session) {
   });
 }
 
+function clientMessage(order, card, en) {
+  return card ? (en ? 'Payment received. I will contact you to schedule our session.' :
+    order.product === 'diagnostic-digital' ? 'Paiement reçu. Je vous contacte pour planifier votre diagnostic.' :
+      'Paiement reçu. Je te contacte pour planifier notre séance.') :
+    (en ? 'Invoice requested. I will send the invoice within one business day. Booking is confirmed after payment.' :
+      'Demande reçue. La facture sera envoyée sous un jour ouvré. La réservation sera confirmée après règlement.');
+}
+
 function messages(order, admin) {
   const en = order.locale === 'en';
   const name = en && order.product === 'croissance' ? 'Growth' : names[order.product];
@@ -136,11 +144,7 @@ function messages(order, admin) {
       (card ? 'TVA ' : 'TVA estimée ') + amount(tax) + ' · Total ' + amount(order.totalCHF ?? order.netCHF + tax),
     eur && 'Convertir en EUR à la facturation. Utiliser le compte EUR Revolut Business.',
   ];
-  const client = card ? (en ? 'Payment received. I will contact you to schedule our session.' :
-    order.product === 'diagnostic-digital' ? 'Paiement reçu. Je vous contacte pour planifier votre diagnostic.' :
-      'Paiement reçu. Je te contacte pour planifier notre séance.') :
-    (en ? 'Invoice requested. I will send the invoice within one business day. Booking is confirmed after payment.' :
-      'Demande reçue. La facture sera envoyée sous un jour ouvré. La réservation sera confirmée après règlement.');
+  const client = clientMessage(order, card, en);
   return {
     admin: {to: admin, subject: (card ? 'Stripe · ' : 'Facture · ') + title, body: lines.filter(Boolean).join('\n')},
     client: {to: order.email, subject: title, body: [
