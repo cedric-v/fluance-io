@@ -2297,14 +2297,9 @@ async function handlePaymentFailure(invoice, subscription, customerEmail, apiKey
 
         if (isFirstPayment) {
           // Pour le premier paiement, créer un lien de paiement
-          const retryPrice = subscription?.items?.data[0]?.price?.id || invoice.lines.data[0]?.price?.id;
           const checkoutSession = await stripe.checkout.sessions.create({
-            ...await fluanceTax.checkoutTax(stripe, product, subscription?.metadata?.variant, [{price: retryPrice}]),
+            ...await fluanceTax.retryItems(stripe, product, subscription, invoice),
             allowed_payment_method_types: ['card'],
-            line_items: [{
-              price: retryPrice,
-              quantity: 1,
-            }],
             mode: 'subscription',
             customer_email: emailLower,
             success_url: `https://fluance.io/success?session_id={CHECKOUT_SESSION_ID}`,

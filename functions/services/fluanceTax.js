@@ -47,4 +47,12 @@ async function payForClass(stripe, params, bookingId) {
   return stripe.paymentIntents.create({...params, hooks: {inputs: {tax: {calculation: calculation.id}}}});
 }
 
-module.exports = {classCustomer, payForClass, checkoutTax, requireInclusive};
+async function retryItems(stripe, product, subscription, invoice) {
+  const line = invoice.lines.data[0];
+  const price = subscription?.items?.data[0]?.price?.id || line?.pricing?.price_details?.price || line?.price?.id;
+  const items = [{price, quantity: 1}];
+  const settings = await checkoutTax(stripe, product, subscription?.metadata?.variant, items);
+  return {...settings, line_items: items};
+}
+
+module.exports = {retryItems, classCustomer, payForClass, checkoutTax, requireInclusive};

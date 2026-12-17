@@ -58,3 +58,13 @@ test('physical classes do not change the address of an online subscriber', async
   customers.push(created);
   assert.equal(await tax.classCustomer(stripe, user, 'booking'), created);
 });
+
+test('retry links retain TTC for legacy and current invoice prices', async () => {
+  const id = PRICE_DEFINITIONS.complet_mensuel.existingPriceId;
+  const stripe = {prices: {retrieve: async () => stripePrice('complet_mensuel')}};
+  for (const line of [{price: {id}}, {pricing: {price_details: {price: id}}}]) {
+    const settings = await tax.retryItems(stripe, 'complet', {}, {lines: {data: [line]}});
+    assert.deepEqual(settings.line_items, [{price: id, quantity: 1}]);
+    assert.equal(settings.automatic_tax.enabled, true);
+  }
+});
