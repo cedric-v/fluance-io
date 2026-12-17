@@ -4,7 +4,7 @@ title: "Release tension through movement"
 description: "Explore movement, breath and play at your own pace. Try two online sessions or join a class near Fribourg, Switzerland. No equipment needed."
 locale: en
 permalink: /en/
-ogImage: assets/img/fluance-mouvement-en.jpg
+ogImage: assets/img/fluance-mouvement-en.png
 markdownAlternate: /agent/home.md
 ---
 
