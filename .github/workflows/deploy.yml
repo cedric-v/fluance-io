@@ -29,6 +29,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js
         uses: actions/setup-node@v7
@@ -553,10 +555,6 @@ jobs:
           name: build-artifact
           path: _site
 
-      # IndexNow : instantané du sitemap en ligne AVANT déploiement (voir scripts/indexnow.mjs).
-      - name: IndexNow — instantané du sitemap en ligne
-        run: node scripts/indexnow.mjs snapshot
-
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4
         with:
@@ -564,10 +562,24 @@ jobs:
           accountId: ${{ secrets.CF_ACCOUNT_ID }}
           command: pages deploy _site --project-name=fluance-io
 
-      # Signale à Bing les seules URL modifiées ; n'échoue jamais le déploiement.
-      - name: IndexNow — signaler les URL modifiées
+      - name: IndexNow — restaurer le dernier lot accepté
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .indexnow-accepted.json
+          key: indexnow-content-v1-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: indexnow-content-v1-
+
+      - name: IndexNow — vérifier la production et signaler les changements
+        id: indexnow
         continue-on-error: true
-        run: node scripts/indexnow.mjs submit
+        run: node scripts/indexnow.mjs publish
+
+      - name: IndexNow — mémoriser les empreintes après acceptation
+        if: steps.indexnow.outcome == 'success'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: .indexnow-accepted.json
+          key: indexnow-content-v1-${{ github.run_id }}-${{ github.run_attempt }}
 
   post-deploy:
     needs: deploy
