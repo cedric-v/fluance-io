@@ -52,6 +52,7 @@ const {listAllMailjetContacts} = require('./services/mailjetContacts');
 
 // Import services nouveaux
 const {ensureStripePrice} = require('./services/stripePrices');
+const cedricOrders = require('./services/cedricOrders');
 const {nextRdvClarteDate, buildRdvClarteIcs, TIMEZONE} = require('./services/rdvClarte');
 const freeAccountLogic = require('./services/freeAccount');
 const {isOnlineReminderDue} = require('./services/cartAbandonment');
@@ -3147,9 +3148,21 @@ exports.webhookStripe = onRequest(
         const isCoachingOrService = ['focus-sos', 'croissance', 'immersion', 'site-vitrine', 'diagnostic-digital']
             .includes(product);
         if (isCoachingOrService) {
+          const isOrder = cedricOrders.covers(product) && session.metadata?.cedricOrder === 'v1';
+          if (isOrder) {
+            if (session.payment_status !== 'paid') return res.status(200).json({received: true});
+            try {
+              await cedricOrders.recordCard(db, session);
+            } catch (error) {
+              console.error('Order recording failed', error);
+              return res.status(500).send('Order recording failed');
+            }
+          }
           try {
             const auditAmount = session.amount_total ? session.amount_total / 100 : 0;
-            await db.collection('audit_payments').add({
+            const audits = db.collection('audit_payments');
+            const audit = isOrder ? audits.doc(session.id) : audits.doc();
+            await audit.set({
               email: customerEmail.toLowerCase().trim(),
               products: [product],
               amount: auditAmount,
@@ -3169,7 +3182,7 @@ exports.webhookStripe = onRequest(
           }
 
           try {
-            if (process.env.MAILJET_API_KEY && process.env.MAILJET_API_SECRET) {
+            if (!isOrder && process.env.MAILJET_API_KEY && process.env.MAILJET_API_SECRET) {
               await sendOnlineProductPurchaseNotificationAdmin(
                   {
                     email: customerEmail,
@@ -3627,6 +3640,7 @@ Session: ${session.id}
             }
           } catch (subError) {
             console.warn('Error retrieving subscription from Stripe (invoice.paid):', subError.message);
+            return res.status(500).send('Retry subscription lookup');
           }
 
           const system = subscription?.metadata?.system;
@@ -3639,19 +3653,7 @@ Session: ${session.id}
             // compter les paiements et annuler après le N-ième
             const maxPayments = getStripeMaxPayments(product, variant);
             if (maxPayments) {
-              const countRef = db.collection('subscriptionPayments').doc(subscriptionId);
-              const countDoc = await countRef.get();
-              const currentCount = countDoc.exists ? (countDoc.data().paymentCount || 0) : 0;
-              const newCount = currentCount + 1;
-              await countRef.set({
-                subscriptionId,
-                product,
-                variant,
-                paymentCount: newCount,
-                lastInvoice: invoice.id,
-                lastPaymentAt: new Date(),
-                updatedAt: FieldValue.serverTimestamp(),
-              }, {merge: true});
+              const newCount = await cedricOrders.countPayment(db, subscriptionId, invoice.id, product, variant);
               console.log(
                   `🔢 ${product} (${variant}): paiement ${newCount}/${maxPayments} ` +
                   `pour la subscription ${subscriptionId}`,
@@ -3669,6 +3671,7 @@ Session: ${session.id}
                   );
                 } catch (cancelError) {
                   console.error('Error scheduling subscription cancellation:', cancelError);
+                  return res.status(500).send('Retry cancellation');
                 }
               }
             }
@@ -4201,6 +4204,41 @@ Session: ${session.id}
       res.status(200).json({received: true});
     });
 
+async function limitCedricOrders(request, order) {
+  const ip = request.rawRequest.ip;
+  if ((await checkRateLimit(ip, 'cedricIp', 20, 600)).limited ||
+      (await checkRateLimit(cedricOrders.hash(order.email), 'cedricEmail', 6, 600)).limited) {
+    throw new HttpsError('resource-exhausted', 'Try again later');
+  }
+}
+
+exports.requestCedricInvoice = onCall({region: 'europe-west1'}, async (request) => {
+  const order = cedricOrders.validate(request.data);
+  if (order.method === 'card') throw new HttpsError('invalid-argument', 'Bank transfer required');
+  await limitCedricOrders(request, order);
+  const reference = await cedricOrders.requestInvoice(db, order);
+  return {reference};
+});
+
+exports.notifyCedricOrder = onDocumentCreated({
+  document: 'cedricOrders/{orderId}',
+  region: 'europe-west1',
+  secrets: ['MAILJET_API_KEY', 'MAILJET_API_SECRET'],
+  retry: true,
+}, async (event) => {
+  const ref = event.data.ref;
+  const order = (await ref.get()).data();
+  if (!order) return;
+  for (const [role, mail] of Object.entries(cedricOrders.messages(order, ADMIN_EMAIL))) {
+    if (order[role + 'SentAt']) continue;
+    const html = escapeHtml(mail.body);
+    const result = await sendMailjetEmail(mail.to, mail.subject, html, mail.body,
+        process.env.MAILJET_API_KEY, process.env.MAILJET_API_SECRET, undefined, 'Cédric · Fluance Pro');
+    if (result.Messages?.[0]?.Status !== 'success') throw new Error('Mailjet delivery failed');
+    await ref.update({[role + 'SentAt']: FieldValue.serverTimestamp()});
+  }
+});
+
 /**
  * Crée une session Stripe Checkout
  * Région : europe-west1 (Belgique)
@@ -4216,7 +4254,6 @@ exports.createStripeCheckoutSession = onCall(
         // demande (auto-provisioning, voir services/stripePrices.js).
         'STRIPE_PRICE_ID_RDV_CLARTE_UNIQUE',
         'STRIPE_PRICE_ID_RDV_CLARTE_ABONNEMENT',
-        'STRIPE_TAX_ENABLED',
       ],
     },
     async (request) => {
@@ -4249,6 +4286,12 @@ exports.createStripeCheckoutSession = onCall(
         if (!v || !VALID_VARIANTS[product].includes(v)) {
           throw new HttpsError('invalid-argument', `Variant for "${product}" must be one of: ${VALID_VARIANTS[product].join(', ')}`);
         }
+      }
+
+      let order;
+      if (cedricOrders.covers(product)) {
+        order = cedricOrders.validate({...request.data, locale, method: 'card'});
+        await limitCedricOrders(request, order);
       }
 
       // Instancier Stripe (nécessaire pour l'auto-provisioning des prix)
@@ -4375,15 +4418,14 @@ exports.createStripeCheckoutSession = onCall(
           sessionParams.customer_email = email;
         }
 
-        // TVA automatique (Stripe Tax) — uniquement pour le diagnostic digital ET
-        // uniquement si la variable d'environnement STRIPE_TAX_ENABLED='true' est
-        // configurée (par défaut : pas de TVA, aucun impact sur les autres produits).
-        // Stripe collecte l'adresse de facturation du client et applique la TVA
-        // suisse (8,1%) pour les clients suisses, et 0% / reverse charge pour les
-        // clients étrangers B2B (via tax_id_collection). Le prix affiché reste HT.
-        if (product === 'diagnostic-digital' && process.env.STRIPE_TAX_ENABLED === 'true') {
-          sessionParams.automatic_tax = {enabled: true};
-          sessionParams.tax_id_collection = {enabled: true};
+        if (order) {
+          const price = await stripe.prices.retrieve(priceId);
+          cedricOrders.configureCheckout(sessionParams, order, price.product);
+          sessionParams.customer_email = order.email;
+          sessionParams.success_url = baseUrl + langPrefix + '/confirmation/?session_id={CHECKOUT_SESSION_ID}&produit=' + product;
+          if (product !== 'diagnostic-digital') {
+            sessionParams.cancel_url = baseUrl + langPrefix + '/accompagnement/formules/';
+          }
         }
 
         // Pour les paiements uniques : métadonnées aussi sur le Payment Intent
@@ -4403,7 +4445,10 @@ exports.createStripeCheckoutSession = onCall(
           };
         }
 
-        const session = await stripe.checkout.sessions.create(sessionParams);
+        const session = order && /^[a-f0-9-]{36}$/.test(request.data.attemptId || '') ?
+          await stripe.checkout.sessions.create(sessionParams, {
+            idempotencyKey: 'cedric-' + cedricOrders.hash(request.data.attemptId + JSON.stringify(order)),
+          }) : await stripe.checkout.sessions.create(sessionParams);
 
         // 🛒 Suivi panier abandonné pour le produit 21 jours : on enregistre la
         // session dès sa création pour pouvoir relancer l'email si le paiement
