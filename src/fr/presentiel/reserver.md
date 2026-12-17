@@ -51,19 +51,19 @@ preconnects:
       </div>
       <div class="text-center p-4 rounded-xl border-2 border-gray-200">
         <h3 class="font-semibold text-[#3E3A35] mb-1">À la carte</h3>
-        <p class="text-2xl font-bold text-fluance mb-2">25 CHF</p>
+        <p class="text-2xl font-bold text-fluance mb-2">25 CHF TTC</p>
         <p class="text-sm text-[#3E3A35]/60">Séance unique</p>
       </div>
       <div class="text-center p-4 rounded-xl border-2 border-fluance bg-fluance/5 relative">
         <span class="absolute -top-3 left-1/2 -translate-x-1/2 bg-fluance text-white text-xs px-3 py-1 rounded-full">POPULAIRE</span>
         <h3 class="font-semibold text-[#3E3A35] mb-1">Flow Pass</h3>
-        <p class="text-2xl font-bold text-fluance mb-2">210 CHF</p>
+        <p class="text-2xl font-bold text-fluance mb-2">210 CHF TTC</p>
         <p class="text-sm text-[#3E3A35]/60">10 séances à votre rythme (valide durant 12 mois)</p>
       </div>
       <div class="text-center p-4 rounded-xl border-2 border-[#E6B84A] bg-[#E6B84A]/5 relative">
         <span class="absolute -top-3 left-1/2 -translate-x-1/2 bg-[#E6B84A] text-[#7A1F3D] text-xs px-3 py-1 rounded-full font-semibold">ILLIMITÉ</span>
         <h3 class="font-semibold text-[#3E3A35] mb-1">Pass Semestriel</h3>
-        <p class="text-2xl font-bold text-[#E6B84A] mb-2">340 CHF</p>
+        <p class="text-2xl font-bold text-[#E6B84A] mb-2">340 CHF TTC</p>
         <p class="text-sm text-[#3E3A35]/60">Illimité pendant 6 mois</p>
       </div>
     </div>

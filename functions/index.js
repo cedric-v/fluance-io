@@ -53,6 +53,7 @@ const {listAllMailjetContacts} = require('./services/mailjetContacts');
 // Import services nouveaux
 const {ensureStripePrice} = require('./services/stripePrices');
 const cedricOrders = require('./services/cedricOrders');
+const fluanceTax = require('./services/fluanceTax');
 const {nextRdvClarteDate, buildRdvClarteIcs, TIMEZONE} = require('./services/rdvClarte');
 const freeAccountLogic = require('./services/freeAccount');
 const {isOnlineReminderDue} = require('./services/cartAbandonment');
@@ -2296,10 +2297,12 @@ async function handlePaymentFailure(invoice, subscription, customerEmail, apiKey
 
         if (isFirstPayment) {
           // Pour le premier paiement, créer un lien de paiement
+          const retryPrice = subscription?.items?.data[0]?.price?.id || invoice.lines.data[0]?.price?.id;
           const checkoutSession = await stripe.checkout.sessions.create({
+            ...await fluanceTax.checkoutTax(stripe, product, subscription?.metadata?.variant, [{price: retryPrice}]),
             allowed_payment_method_types: ['card'],
             line_items: [{
-              price: subscription?.items?.data[0]?.price?.id || invoice.lines.data[0]?.price?.id,
+              price: retryPrice,
               quantity: 1,
             }],
             mode: 'subscription',
@@ -4397,6 +4400,7 @@ exports.createStripeCheckoutSession = onCall(
         // donc incompatible avec notre prélèvement automatique (charge_automatically).
         const sessionParams = {
           line_items: lineItems,
+          ...await fluanceTax.checkoutTax(stripe, product, variant, lineItems),
           mode: mode,
           success_url: successUrl,
           cancel_url: cancelUrl,
@@ -13567,7 +13571,6 @@ exports.bookCourse = onRequest(
       region: 'europe-west1',
       secrets: [
         'STRIPE_SECRET_KEY',
-        'STRIPE_PRICE_ID_SEMESTER_PASS',
         'GOOGLE_SHEET_ID',
         'GOOGLE_SERVICE_ACCOUNT',
         'MAILJET_API_KEY',
