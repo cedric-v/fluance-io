@@ -702,3 +702,29 @@ jobs:
 
       - name: Smoke SEO bloquant sur toutes les URL du sitemap
         run: node scripts/seo-smoke.mjs --base-url "$PRODUCTION_URL" --dist _site --concurrency 8 --retries 6
+
+  cleanup:
+    name: Supprimer les builds temporaires
+    needs: [build, validate, smoke-test, deploy, post-deploy]
+    # Les PR externes ont un jeton en lecture seule. La rétention d'un jour
+    # couvre aussi les annulations. Après nettoyage, relancer le workflow entier.
+    if: always() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Nettoyer uniquement les builds de cette exécution
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          repo="repos/$GITHUB_REPOSITORY/actions"
+          artifacts=$(gh api "$repo/runs/$GITHUB_RUN_ID/artifacts" --paginate --jq '.artifacts[] | [.id, .name] | @tsv')
+          while read -r id name; do
+            case "$name" in
+              build-artifact)
+                gh api --method DELETE "$repo/artifacts/$id"
+                echo "Archive supprimée : $name ($id)"
+                ;;
+            esac
+          done <<< "$artifacts"
