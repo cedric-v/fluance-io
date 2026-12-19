@@ -33,7 +33,7 @@ const CAMPAIGN_DAILY_TOTAL_LIMIT = 170;
 // (formulaires tiers) restent soumis à la confirmation.
 const DIRECT_OPTIN_SOURCES = ['2pratiques', '5joursofferts', 'inscription_gratuite'];
 // Relance : au moins ce nombre de jours après la promotion (les envois étalés peuvent s'en approcher).
-const REMINDER_MIN_DAYS_AFTER_PROMO = 4;
+const REMINDER_MIN_DAYS_AFTER_PROMO = 7;
 const SIGNATURE = 'Avec joie de vous retrouver dans cet élan,<br>Cédric';
 
 const escapeHtml = (value) => String(value || '').replace(/[&<>"']/g, (c) => (
@@ -76,7 +76,7 @@ function promo({firstName, hasChallenge}) {
     '<strong>Fluance Illimité</strong> : toute l\'approche Fluance en ligne, des pratiques courtes de ' +
       'mouvement, de souffle et de jeu, avec de nouvelles pratiques chaque semaine. ' +
       '<strong>Les 14 premiers jours sont offerts</strong>, puis 14,90 CHF par mois ou 119 CHF par an ' +
-      '(moins de 10 CHF par mois). Sans engagement : vous arrêtez quand vous le souhaitez.',
+      '(moins de 10 CHF par mois). Un moyen de paiement est demandé. Résiliez avant la fin de l’essai pour ne rien payer.',
   ];
   if (!hasChallenge) {
     paragraphs.push(
@@ -96,19 +96,18 @@ function promo({firstName, hasChallenge}) {
 
 function reminder({firstName, hasChallenge}) {
   const paragraphs = [
-    'Un petit rappel, sans pression : si le début d\'année est chargé, c\'est justement un bon moment ' +
-      'pour installer quelques minutes de pratique par jour.',
-    'Avec <strong>Fluance Illimité</strong>, les 14 premiers jours sont offerts : vous essayez à votre rythme, ' +
-      'puis vous décidez.',
+    'Quel moment de votre semaine aimeriez-vous garder pour vous ? ' +
+      'Vous pouvez commencer par refaire une pratique que vous aimez déjà.',
+    'Si vous avez envie de varier, <strong>Fluance Illimité</strong> propose une nouvelle pratique chaque semaine.',
   ];
   if (!hasChallenge) {
     paragraphs.push(
         'Et si vous préférez un parcours guidé, le <strong>défi des 21 jours</strong> reste disponible (19 CHF).');
   }
   return {
-    subject: subjectWithName(firstName, 'un rappel doux pour bien commencer 2027'),
+    subject: subjectWithName(firstName, 'quel moment aimeriez-vous garder pour vous ?'),
     preheader: 'Quelques minutes par jour suffisent pour commencer.',
-    title: 'Un rappel doux',
+    title: 'Une pause dans votre semaine',
     paragraphs,
     ctaLabel: 'Découvrir Fluance Illimité',
     ctaUrl: URLS.unlimited,
@@ -131,9 +130,9 @@ function reminder({firstName, hasChallenge}) {
  */
 const CAMPAIGNS = [
   {id: 'wishes_2026', date: '2026-12-31', audience: 'all', utmCampaign: 'voeux2026', content: wishes},
-  {id: 'newyear_2027', date: '2027-01-05', audience: 'non_subscribers', utmCampaign: 'newyear2027', content: promo},
+  {id: 'newyear_2027', date: '2027-01-05', audience: 'non_subscribers', offer: 'complet', utmCampaign: 'newyear2027', content: promo},
   {
-    id: 'newyear_2027_reminder', date: '2027-01-12', audience: 'non_subscribers', utmCampaign: 'newyear2027',
+    id: 'newyear_2027_reminder', date: '2027-01-12', audience: 'non_subscribers', offer: 'complet', utmCampaign: 'newyear2027',
     requires: 'newyear_2027', content: reminder,
   },
 ];
@@ -270,7 +269,7 @@ async function runCampaigns({contacts, clients, now, deps, options = {}}) {
           stats.deferredByCap++;
           continue;
         }
-        const unsub = await deps.createUnsubscribeContext(email);
+        const unsub = await deps.createUnsubscribeContext(email, campaign.offer);
         if (!unsub) {
           stats.unsubscribed++;
           continue;
@@ -316,7 +315,7 @@ function dailyReport(stats, now = new Date()) {
     message: `Campagne de fin d'année, compte rendu du ${day}.\n\n` +
       `Envoyés : ${stats.sent}\n` +
       `Reportés par le plafond (repris demain) : ${stats.deferredByCap || 0}\n` +
-      `Désinscrits écartés : ${stats.unsubscribed || 0}\n` +
+      `Écartés pour consentement ou fréquence : ${stats.unsubscribed || 0}\n` +
       `Erreurs : ${stats.errors || 0}\n\n` +
       `Détail dans les logs Cloud Functions (« Campagnes »).`,
     severity: stats.errors > 0 ? 'high' : 'info',

@@ -99,11 +99,11 @@ Jour = jours après l'ancre (0 = jour de l'ancre). `[DOI]` = adresse confirmée 
 
 | Jour | Étape | Contenu |
 |---|---|---|
-| 1 | `five_days_invite` | Invitation aux 5 jours offerts |
-| 3 | `five_days_reminder` | « Cinq minutes, ça se trouve » |
-| 7 | `challenge21_intro` | Défi 21 jours |
-| 14 [DOI] | `challenge21_how` | Questions pratiques (durée, matériel, jour manqué) |
-| 24 [DOI] | `challenge21_last` | Dernière invitation 21 jours |
+| 2 | `five_days_invite` | Invitation aux 5 jours offerts |
+| 9 | `five_days_reminder` | « Cinq minutes pour vous, quand ce sera le bon moment » |
+| 12 | `challenge21_intro` | Défi 21 jours |
+| 19 [DOI] | `challenge21_how` | Questions pratiques (durée, matériel, jour manqué) |
+| 26 [DOI] | `challenge21_last` | Dernière invitation 21 jours |
 | 34 [DOI] | `unlimited_intro` | Fluance Illimité (14 jours offerts) |
 | 48 [DOI] | `unlimited_last` | Rappel doux |
 | 62 [DOI] | `community` | Groupes Telegram / Facebook, YouTube, Instagram |
@@ -124,7 +124,7 @@ premières étapes (activation) partent.
 
 ### `five_days` (ancre : `serie_5jours_debut`, prioritaire sur `two_practices`)
 
-Jours 5, 9, 16 [DOI], 26 [DOI], 40 [DOI], 54 [DOI] : défi 21 jours (après les 5 jours) → questions pratiques
+Jours 5, 12, 19 [DOI], 26 [DOI], 40 [DOI], 54 [DOI] : défi 21 jours (après les 5 jours) → questions pratiques
 → dernière invitation → Fluance Illimité ×2 → communauté.
 
 ### `blog` (ancre : `date_double_optin`, à défaut `date_optin`)
@@ -134,7 +134,7 @@ Toutes les étapes exigent la confirmation.
 | Jour | Étape | Contenu |
 |---|---|---|
 | 0 | `blog_welcome` | Bienvenue + **lien « jour 1 en un clic »** (texte adapté à la thématique du blog) |
-| 3 | `blog_value` | Revenir par le corps (thématique) + 5 jours |
+| 3 | `blog_value` | Choisir une pratique selon son envie |
 | 7 | `blog_five_days` | Rappel 5 jours, jour 1 en un clic |
 | 12 | `pro_intro` | **Fluance Pro** (cedricv.com) — uniquement `vie-explosive` et `devperso` |
 | 17 | `challenge21_intro` | Défi 21 jours |
@@ -290,3 +290,17 @@ agrégats (`buildFunnel`) vers une collection `funnel_snapshots` mensuelle et le
 (graphiques par étape et par séquence, évolution mensuelle), ou lier les paramètres UTM à GA4 / Looker Studio
 (événement `purchase` avec `campaign`). Le code d'agrégation (`functions/services/funnelReport.js`) est
 indépendant de l'affichage et réutilisable.
+
+## Fréquence partagée depuis le 19 décembre 2026
+
+Tous les parcours utilisant le contexte de désinscription réservent leur créneau dans
+`marketingCadence` par transaction Firestore, sous une empreinte de l’adresse normalisée.
+Les rappels de confirmation partagent ce délai. La confirmation initiale, les accès,
+les réservations et le bonus du jour 22 restent indépendants.
+
+Le délai est de 48 heures entre sollicitations et sept jours entre invitations à la même
+offre. Le message de J+4 après le défi propose une pratique sans offre. La réservation
+reste acquise si l’envoi échoue, pour éviter une double sollicitation après une erreur
+réseau. Le compteur commence à la mise en service. Les fenêtres de rattrapage restent
+bornées et un message ponctuel peut être omis. Le champ historique `unsubscribed` des
+statistiques comprend aussi les exclusions dues à la fréquence et aux contrôles indisponibles.

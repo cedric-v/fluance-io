@@ -23,7 +23,7 @@ permalink: /emails/relance-confirmation-optin.html
           Bonjour {{firstName}},
         </mj-text>
         <mj-text>
-          Il y a quelques jours, vous vous êtes {{inscriptionText}} pour recevoir {{optinContent}} de Fluance.
+          Vous avez demandé à recevoir {{optinContent}} de Fluance.
         </mj-text>
         <mj-text>
           Pour finaliser votre inscription et recevoir vos contenus, il vous suffit de confirmer votre adresse email en cliquant sur le bouton ci-dessous.
@@ -54,7 +54,7 @@ permalink: /emails/relance-confirmation-optin.html
         </mj-text>
         <mj-divider border-color="#e0e0e0" border-width="1px" padding="20px 0" />
         <mj-text font-size="14px" color="#666666">
-          Si vous n'avez pas demandé cette inscription, vous pouvez ignorer cet email. Vous ne recevrez plus de relances.
+          Si vous n'avez pas demandé cette inscription, vous pouvez ignorer cet email.
         </mj-text>
       </mj-column>
     </mj-section>

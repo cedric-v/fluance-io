@@ -1,3 +1,4 @@
+const {sequenceOffer} = require('./marketingCadence');
 /**
  * Moteur des séquences marketing Fluance (prospects) et de la boucle d'offres
  * (clients). Voir docs/sequences-marketing.md.
@@ -19,7 +20,7 @@
  * conservés (`legacyIds`) : personne ne reçoit deux fois le même email.
  */
 
-const {CONTENT, OFFER_CONTENT, POST_CHALLENGE, URLS, withUtm} = require('./marketingContent');
+const {TRIAL_TERMS, CONTENT, OFFER_CONTENT, POST_CHALLENGE, URLS, withUtm} = require('./marketingContent');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const CATCH_UP_DAYS = 6;
@@ -120,14 +121,14 @@ const SEQUENCES = {
   two_practices: {
     anchor: 'date_optin',
     steps: [
-      {id: 'five_days_invite', day: 1, content: 'five-days-invite',
+      {id: 'five_days_invite', day: 2, content: 'five-days-invite',
         legacyIds: (e) => [`marketing_2pratiques_to_5jours_${e}`]},
-      {id: 'five_days_reminder', day: 3, content: 'five-days-reminder',
+      {id: 'five_days_reminder', day: 9, content: 'five-days-reminder',
         legacyIds: (e) => [`marketing_relance_5jours_${e}`]},
-      {id: 'challenge21_intro', day: 7, content: 'challenge21-intro',
+      {id: 'challenge21_intro', day: 12, content: 'challenge21-intro',
         legacyIds: (e) => [`marketing_2pratiques_to_21jours_${e}_day_8`]},
-      {id: 'challenge21_how', day: 14, content: 'challenge21-how', needsConfirmation: true},
-      {id: 'challenge21_last', day: 24, content: 'challenge21-last', needsConfirmation: true,
+      {id: 'challenge21_how', day: 19, content: 'challenge21-how', needsConfirmation: true},
+      {id: 'challenge21_last', day: 26, content: 'challenge21-last', needsConfirmation: true,
         legacyIds: (e) => [`marketing_2pratiques_to_21jours_${e}_day_22`]},
       {id: 'unlimited_intro', day: 34, content: 'unlimited-intro', needsConfirmation: true,
         legacyIds: (e) => [`marketing_prospect_to_complet_${e}_day_25`]},
@@ -151,9 +152,9 @@ const SEQUENCES = {
     steps: [
       {id: 'challenge21_after5', day: 5, content: 'challenge21-intro-after5',
         legacyIds: (e) => [`marketing_5jours_to_21jours_${e}_day_6`]},
-      {id: 'challenge21_how', day: 9, content: 'challenge21-how',
+      {id: 'challenge21_how', day: 12, content: 'challenge21-how',
         legacyIds: (e) => [`marketing_5jours_to_21jours_${e}_day_10`]},
-      {id: 'challenge21_last', day: 16, content: 'challenge21-last', needsConfirmation: true,
+      {id: 'challenge21_last', day: 19, content: 'challenge21-last', needsConfirmation: true,
         legacyIds: (e) => [`marketing_5jours_to_21jours_${e}_day_17`]},
       {id: 'unlimited_intro', day: 26, content: 'unlimited-intro', needsConfirmation: true,
         legacyIds: (e) => [`marketing_prospect_to_complet_${e}_day_20`]},
@@ -169,8 +170,7 @@ const SEQUENCES = {
     steps: [
       {id: 'blog_welcome', day: 0, content: 'blog-welcome', needsConfirmation: true,
         oneClickFiveDays: true},
-      {id: 'blog_value', day: 3, content: 'blog-value', needsConfirmation: true,
-        oneClickFiveDays: true},
+      {id: 'blog_value', day: 3, content: 'blog-value', needsConfirmation: true},
       {id: 'blog_five_days', day: 7, content: 'blog-five-days-reminder', needsConfirmation: true,
         oneClickFiveDays: true},
       {id: 'pro_intro', day: 12, content: 'pro-intro', needsConfirmation: true,
@@ -323,16 +323,25 @@ function htmlToText(html) {
       .trim();
 }
 
+function marketingParagraphs(content) {
+  const paragraphs = [...content.paragraphs];
+  if (content.ctaUrl === URLS.unlimited && !paragraphs.some((p) => p.includes('14,90 CHF'))) {
+    paragraphs.push(TRIAL_TERMS);
+  }
+  return paragraphs;
+}
+
 /**
  * Construit l'email d'une étape ou d'une offre.
  * @returns {{subject: string, templateVars: Object, text: string}}
  */
 function renderMessage(content, {campaign, contentId, unsubscribeUrl, firstName = ''}) {
   const ctaUrl = withUtm(content.ctaUrl, {campaign, content: contentId});
-  const bodyHtml = content.paragraphs.map((p) => `<p style="margin:0 0 14px;">${p}</p>`).join('');
+  const paragraphs = marketingParagraphs(content);
+  const bodyHtml = paragraphs.map((p) => `<p style="margin:0 0 14px;">${p}</p>`).join('');
   const text = [
     `Bonjour${firstName ? ` ${htmlToText(firstName)}` : ''},`,
-    htmlToText(content.paragraphs.join('\n\n')),
+    htmlToText(paragraphs.join('\n\n')),
     `${content.ctaLabel} : ${ctaUrl}`,
     htmlToText(content.signature),
   ].join('\n\n');
@@ -464,7 +473,7 @@ async function runProspectSequences({contacts, now, deps, options = {}}) {
         continue;
       }
 
-      const unsub = await deps.createUnsubscribeContext(email);
+      const unsub = await deps.createUnsubscribeContext(email, sequenceOffer(step.content));
       if (!unsub) {
         stats.unsubscribed++;
         continue;
@@ -558,7 +567,7 @@ async function runClientOffers({clients, now, deps, options = {}}) {
         continue;
       }
 
-      const unsub = await deps.createUnsubscribeContext(email);
+      const unsub = await deps.createUnsubscribeContext(email, offer.id);
       if (!unsub) {
         stats.unsubscribed++;
         continue;
@@ -591,6 +600,7 @@ async function runClientOffers({clients, now, deps, options = {}}) {
 }
 
 module.exports = {
+  POST_CHALLENGE_OFFERS: {1: 'complet', 4: null, 8: 'complet'},
   SEQUENCES,
   OFFERS,
   CATCH_UP_DAYS,

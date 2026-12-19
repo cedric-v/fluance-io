@@ -48,6 +48,8 @@ const auth = getAuth();
 const {sendAdminAlert} = require('./services/adminAlerts');
 const blogLeadHub = require('./blogLeadHub');
 const marketingEngine = require('./services/marketingSequences');
+const {TRIAL_TERMS} = require('./services/marketingContent');
+const {reserveMarketing} = require('./services/marketingCadence');
 const {allowsMarketing} = require('./services/marketingPermissions');
 const {listAllMailjetContacts} = require('./services/mailjetContacts');
 
@@ -640,25 +642,31 @@ async function isMarketingUnsubscribed(email) {
 }
 
 /**
- * Crée un lien de désinscription à usage personnel pour un e-mail promotionnel.
+ * Réserve un créneau et crée un lien personnel juste avant un envoi promotionnel.
  * Le lien est monoposte et ne révèle pas l'adresse e-mail.
  *
  * @param {string} email
  * @returns {Promise<{unsubscribeUrl: string, headers: Object}|null>}
- *   null si l'adresse s'est déjà désinscrite.
+ *   null si une règle de consentement ou de fréquence empêche cet envoi.
  */
-async function createMarketingUnsubscribeContext(email) {
+async function createMarketingUnsubscribeContext(email, offer = null) {
   const normalized = normalizeMarketingEmail(email);
   if (!await allowsMarketing(normalized, MAILJET_PRIMARY_LIST_ID, isMarketingUnsubscribed)) return null;
 
+  return reserveUnsubscribeToken(normalized, offer);
+}
+
+async function reserveUnsubscribeToken(normalized, offer) {
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = Timestamp.fromMillis(Date.now() + 365 * 24 * 60 * 60 * 1000);
 
-  await db.collection(MARKETING_UNSUBSCRIBE_TOKENS_COLLECTION).doc(token).set({
+  const tokenRef = db.collection(MARKETING_UNSUBSCRIBE_TOKENS_COLLECTION).doc(token);
+  const reserved = await reserveMarketing(db, marketingUnsubscribedDocId(normalized), offer, tokenRef, {
     email: normalized,
     createdAt: FieldValue.serverTimestamp(),
     expiresAt,
   });
+  if (!reserved) return null;
 
   const unsubscribeUrl = `${MARKETING_UNSUBSCRIBE_FUNCTION_URL}?token=${token}`;
   return {
@@ -1339,9 +1347,9 @@ async function sendCartAbandonmentEmail(
     apiSecret,
 ) {
   try {
-    const marketingContext = await createMarketingUnsubscribeContext(email);
+    const marketingContext = await createMarketingUnsubscribeContext(email, 'presentiel');
     if (!marketingContext) {
-      console.log(`⏭️ Cart abandonment marketing email skipped (unsubscribed): ${email}`);
+      console.log(`⏭️ Cart abandonment marketing email skipped (marketing restrictions): ${email}`);
       return true;
     }
 
@@ -1450,9 +1458,9 @@ async function sendOnlineCartAbandonmentEmail(
       return;
     }
 
-    const marketingContext = await createMarketingUnsubscribeContext(email);
+    const marketingContext = await createMarketingUnsubscribeContext(email, '21jours');
     if (!marketingContext) {
-      console.log(`⏭️ Online cart abandonment email skipped (unsubscribed): ${email}`);
+      console.log(`⏭️ Online cart abandonment email skipped (marketing restrictions): ${email}`);
       return;
     }
 
@@ -1461,8 +1469,8 @@ async function sendOnlineCartAbandonmentEmail(
     const productUrl = 'https://fluance.io/cours-en-ligne/21-jours-mouvement/';
 
     const subjects = {
-      1: 'Vous étiez à 2 minutes de démarrer votre défi 21 jours ?',
-      2: 'On garde une place pour vous ? (21 jours pour remettre du mouvement)',
+      1: 'Une question sur le défi de 21 jours ?',
+      2: 'Retrouver le défi de 21 jours à votre rythme',
     };
     const subject = subjects[reminderNumber] || subjects[1];
 
@@ -8952,7 +8960,7 @@ exports.sendPasswordResetEmailViaMailjet = onCall(
           }
 
           // Envoyer l'email de redirection vers les opt-ins
-          const marketingContext = await createMarketingUnsubscribeContext(normalizedEmail);
+          const marketingContext = await createMarketingUnsubscribeContext(normalizedEmail, '5jours');
           if (!marketingContext) return {success: true, isClient: false};
           const {unsubscribeUrl} = marketingContext;
           const emailSubject = 'Bienvenue sur Fluance : découvrez nos offres gratuites';
@@ -9335,7 +9343,7 @@ exports.sendSignInLinkViaMailjet = onCall(
           }
 
           // Envoyer l'email de redirection vers les opt-ins
-          const marketingContext = await createMarketingUnsubscribeContext(normalizedEmail);
+          const marketingContext = await createMarketingUnsubscribeContext(normalizedEmail, '5jours');
           if (!marketingContext) return {success: true, isClient: false};
           const {unsubscribeUrl} = marketingContext;
           const emailSubject = 'Bienvenue sur Fluance : découvrez nos offres gratuites';
@@ -9764,10 +9772,6 @@ exports.sendNewContentEmails = onSchedule(
                   let emailSubject;
                   let emailHtml;
                   const isBonusDay = currentDay === 22;
-                  const marketingContext = isBonusDay ?
-                    await createMarketingUnsubscribeContext(email) :
-                    null;
-
                   let textIntro;
 
                   if (!isBonusDay) {
@@ -9783,7 +9787,7 @@ exports.sendNewContentEmails = onSchedule(
                     `Jour ${currentDay} de votre defi 21 jours - ` +
                     `${contentData.title || 'Nouveau contenu disponible'}`;
                   } else {
-                  // Jour 22 : bonus final + teasing pour l'approche complète
+                  // Jour 22 : bonus final, sans promotion
                     const bonusTitle =
                     contentData.title || '3 minutes pour soulager votre dos';
 
@@ -9797,12 +9801,6 @@ exports.sendNewContentEmails = onSchedule(
                     '<strong>21 jours pour remettre du mouvement</strong>.</p>' +
                     '<p>Offrez-vous encore quelques minutes aujourd\'hui pour ' +
                     'integrer ce que vous avez explore ces dernieres semaines.</p>' +
-                    (marketingContext ?
-                      '<p>Demain, je vous enverrai un email pour vous montrer ' +
-                      'comment <strong>continuer sur votre lancee</strong> avec ' +
-                      'l\'<strong>approche Fluance complete</strong>, qui vous ' +
-                      'propose une nouvelle mini-serie de pratiques chaque semaine.</p>' :
-                      '') +
                     '<p>Pour l\'instant, profitez pleinement de ce bonus :</p>' +
                     '<p><a href="https://fluance.io/membre/">' +
                     'Acceder a votre bonus dans votre espace membre</a></p>';
@@ -9814,20 +9812,12 @@ exports.sendNewContentEmails = onSchedule(
                   await sendMailjetEmail(
                       email,
                       emailSubject,
-                      isBonusDay && marketingContext ?
-                        appendMarketingLegalFooterHtml(emailHtml, marketingContext.unsubscribeUrl) :
-                        emailHtml,
-                      isBonusDay && marketingContext ?
-                        appendMarketingLegalFooterText(
-                            `${textIntro}\n\nAccedez a votre contenu : https://fluance.io/membre/`,
-                            marketingContext.unsubscribeUrl,
-                        ) :
-                        `${textIntro}\n\nAccedez a votre contenu : https://fluance.io/membre/`,
+                      emailHtml,
+                      `${textIntro}\\n\\nAccedez a votre contenu : https://fluance.io/membre/`,
                       mailjetApiKey,
                       mailjetApiSecret,
                       'support@actu.fluance.io',
                       'Cédric de Fluance',
-                      isBonusDay ? marketingContext?.headers : undefined,
                   );
 
                   // Marquer l'email comme envoyé
@@ -9854,9 +9844,11 @@ exports.sendNewContentEmails = onSchedule(
                         .doc(emailSentDocId).get();
 
                     if (!emailSentDoc.exists) {
-                      const marketingContext = await createMarketingUnsubscribeContext(email);
+                      const marketingContext = await createMarketingUnsubscribeContext(
+                          email, marketingEngine.POST_CHALLENGE_OFFERS[daysAfterEnd],
+                      );
                       if (!marketingContext) {
-                        console.log(`⏭️ Post-21jours marketing email skipped (unsubscribed): ${email}`);
+                        console.log(`⏭️ Post-21jours marketing email skipped (marketing restrictions): ${email}`);
                       } else {
                         const postContent = marketingEngine.POST_CHALLENGE[daysAfterEnd]({
                           firstName: marketingEngine.escapeHtml(firstName),
@@ -11000,6 +10992,15 @@ exports.sendBlogLeadOpsAlerts = onSchedule(
     },
 );
 
+// Les confirmations initiales restent immédiates. Les rappels partagent le délai
+// global et ne doivent pas réactiver une adresse désinscrite.
+async function reserveOptInReminder(email, stage) {
+  if (!stage) return false;
+  const normalized = normalizeMarketingEmail(email);
+  if (!await allowsMarketing(normalized, MAILJET_PRIMARY_LIST_ID, isMarketingUnsubscribed)) return false;
+  return reserveMarketing(db, marketingUnsubscribedDocId(normalized), null);
+}
+
 /**
  * Fonction scheduled pour envoyer des relances aux opt-ins non confirmés
  * S'exécute quotidiennement à 9h (Europe/Paris)
@@ -11073,9 +11074,9 @@ exports.sendOptInReminders = onSchedule(
               tokenData.rappelStagesEnvoyes :
               [];
             const reminderStage = blogLeadHub.helpers.getReminderStage(daysSinceCreation, sentStages);
-            if (!reminderStage) continue;
 
             const email = tokenData.email;
+            if (!await reserveOptInReminder(email, reminderStage)) continue;
             const name = tokenData.name || '';
             const sourceOptin = tokenData.sourceOptin || '2pratiques';
             const siteConfig = tokenData.siteSource ?
@@ -11126,23 +11127,21 @@ exports.sendOptInReminders = onSchedule(
               confirmationUrl =
                 `https://fluance.io/confirm?email=${encodeURIComponent(email)}` +
                 `&token=${tokenId}&redirect=${redirectParam}`;
-              const inscriptionText = 'inscrit·e';
               emailHtml = loadEmailTemplate('relance-confirmation-optin', {
                 firstName: name || '',
-                inscriptionText: inscriptionText,
                 optinContent: optinContent,
                 confirmationUrl: confirmationUrl,
                 expirationDate: expirationDateStr,
               });
               emailText = `Bonjour${name ? ' ' + name : ''},\n\n` +
-                `Il y a quelques jours, vous vous êtes ${inscriptionText} ` +
+                `Vous avez demandé à vous inscrire ` +
                 `pour recevoir ${optinContent} de Fluance.\n\n` +
                 `Pour finaliser votre inscription et recevoir vos contenus, ` +
                 `il vous suffit de confirmer votre adresse email en cliquant sur ce lien :\n\n` +
                 `${confirmationUrl}\n\n` +
                 `Ce lien est valide jusqu'au ${expirationDateStr}.\n\n` +
                 `Si vous n'avez pas demandé cette inscription, vous pouvez ignorer cet email. ` +
-                `Vous ne recevrez plus de relances.`;
+                `Aucune action de votre part n’est nécessaire.`;
             }
 
             await sendMailjetEmail(
@@ -12491,7 +12490,7 @@ async function sendTrialFollowUpsLogic() {
       }
 
       try {
-        const marketingContext = await createMarketingUnsubscribeContext(email);
+        const marketingContext = await createMarketingUnsubscribeContext(email, 'presentiel');
         if (!marketingContext) {
           console.log(`⏭️ Trial follow-up skipped (unsubscribed): ${email}`);
           await bookingDoc.ref.update({
@@ -12854,10 +12853,10 @@ exports.sendPromotionalEmails = onSchedule(
                   .doc(emailSentDocId).get();
 
               if (!emailSentDoc.exists) {
-                const marketingContext = await createMarketingUnsubscribeContext(email);
+                const marketingContext = await createMarketingUnsubscribeContext(email, 'complet');
                 if (!marketingContext) continue;
 
-                const emailSubject = 'Se réveiller à 2h du matin ne signifie pas que vous êtes cassé·e';
+                const emailSubject = 'Une pause pour terminer la journée';
                 const emailHtml = loadEmailTemplate('promotion-complet-sommeil', {
                   firstName: firstName || '',
                   unsubscribeUrl: marketingContext.unsubscribeUrl,
@@ -12868,7 +12867,7 @@ exports.sendPromotionalEmails = onSchedule(
                     emailSubject,
                     emailHtml,
                     appendMarketingLegalFooterText(
-                        `${emailSubject}\n\nDécouvrez Fluance : https://fluance.io/decouvrir-ma-pratique/`,
+                        `${emailSubject}\n\n${TRIAL_TERMS}\n\nDécouvrir Fluance — https://fluance.io/decouvrir-ma-pratique/`,
                         marketingContext.unsubscribeUrl,
                     ),
                     mailjetApiKey,
@@ -12929,7 +12928,7 @@ exports.sendPromotionalEmails = onSchedule(
                       .doc(emailSentDocId).get();
 
                   if (!emailSentDoc.exists) {
-                    const marketingContext = await createMarketingUnsubscribeContext(email);
+                    const marketingContext = await createMarketingUnsubscribeContext(email, 'complet');
                     if (!marketingContext) continue;
 
                     const emailSubject = 'Quand votre corps vous dit qu\'il en a assez';
@@ -12943,7 +12942,7 @@ exports.sendPromotionalEmails = onSchedule(
                         emailSubject,
                         emailHtml,
                         appendMarketingLegalFooterText(
-                            `${emailSubject}\n\nDécouvrez Fluance : https://fluance.io/decouvrir-ma-pratique/`,
+                            `${emailSubject}\n\n${TRIAL_TERMS}\n\nDécouvrir Fluance — https://fluance.io/decouvrir-ma-pratique/`,
                             marketingContext.unsubscribeUrl,
                         ),
                         mailjetApiKey,
@@ -12978,7 +12977,7 @@ exports.sendPromotionalEmails = onSchedule(
                         .doc(emailSentDocId).get();
 
                     if (!emailSentDoc.exists) {
-                      const marketingContext = await createMarketingUnsubscribeContext(email);
+                      const marketingContext = await createMarketingUnsubscribeContext(email, 'complet');
                       if (!marketingContext) continue;
 
                       const emailSubject = 'Bouger à partir de son ressent';
@@ -12992,7 +12991,7 @@ exports.sendPromotionalEmails = onSchedule(
                           emailSubject,
                           emailHtml,
                           appendMarketingLegalFooterText(
-                              `${emailSubject}\n\nDécouvrez Fluance : https://fluance.io/decouvrir-ma-pratique/`,
+                              `${emailSubject}\n\n${TRIAL_TERMS}\n\nDécouvrir Fluance — https://fluance.io/decouvrir-ma-pratique/`,
                               marketingContext.unsubscribeUrl,
                           ),
                           mailjetApiKey,
@@ -13106,7 +13105,7 @@ exports.sendPromotionalEmails = onSchedule(
                           .doc(emailSentDocId).get();
 
                       if (!emailSentDoc.exists) {
-                        const marketingContext = await createMarketingUnsubscribeContext(email);
+                        const marketingContext = await createMarketingUnsubscribeContext(email, 'complet');
                         if (!marketingContext) continue;
 
                         const emailSubject = 'Quand votre corps vous dit qu\'il en a assez';
@@ -13120,7 +13119,7 @@ exports.sendPromotionalEmails = onSchedule(
                             emailSubject,
                             emailHtml,
                             appendMarketingLegalFooterText(
-                                `${emailSubject}\n\nDécouvrez Fluance : https://fluance.io/decouvrir-ma-pratique/`,
+                                `${emailSubject}\n\n${TRIAL_TERMS}\n\nDécouvrir Fluance — https://fluance.io/decouvrir-ma-pratique/`,
                                 marketingContext.unsubscribeUrl,
                             ),
                             mailjetApiKey,

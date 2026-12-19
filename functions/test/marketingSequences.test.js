@@ -89,11 +89,12 @@ const pick = (today, extra = {}) => pickDueStep({
 
 test('étape due le jour exact et pas avant', () => {
   assert.equal(pick('2026-11-01').step, null);
-  assert.equal(pick('2026-11-02').step.id, 'five_days_invite');
+  assert.equal(pick('2026-11-02').step, null);
+  assert.equal(pick('2026-11-03').step.id, 'five_days_invite');
 });
 
 test('rattrapage : un email manqué (cron en panne) part dans la fenêtre, plus après', () => {
-  assert.equal(pick('2026-11-05').step.id, 'five_days_invite'); // J+4, dû à J+1
+  assert.equal(pick('2026-11-05').step.id, 'five_days_invite'); // J+4, dû à J+2
   const late = pick('2026-11-20'); // J+19 : les trois premières étapes sont hors fenêtre
   assert.equal(late.step.id, 'challenge21_how');
 });
@@ -101,7 +102,7 @@ test('rattrapage : un email manqué (cron en panne) part dans la fenêtre, plus 
 test('jours fériés : report au lendemain au lieu de perte', () => {
   const sentBefore = new Set(['five_days_invite', 'five_days_reminder', 'challenge21_intro']);
   const due = d('2026-12-25'); // J+54 → hors sujet : on teste via une ancre dédiée
-  const a = d('2026-12-11'); // challenge21_how dû le 25 déc (J+14)
+  const a = d('2026-12-06'); // challenge21_how dû le 25 déc (J+19)
   const args = {steps, anchorDate: a, sentStepIds: sentBefore, lastSentAt: null, confirmed: true};
   const onXmas = pickDueStep({...args, today: due});
   assert.equal(onXmas.reason, 'excluded-date');
@@ -115,12 +116,12 @@ test('écart minimal entre deux emails', () => {
 });
 
 test('paliers de confirmation : les premiers emails partent sans DOI, la suite l\'exige', () => {
-  assert.equal(pick('2026-11-02', {confirmed: false}).step.id, 'five_days_invite');
+  assert.equal(pick('2026-11-03', {confirmed: false}).step.id, 'five_days_invite');
   const sent = new Set(['five_days_invite', 'five_days_reminder', 'challenge21_intro']);
-  const r = pick('2026-11-16', {confirmed: false, sentStepIds: sent});
+  const r = pick('2026-11-20', {confirmed: false, sentStepIds: sent});
   assert.equal(r.step, null);
   assert.equal(r.reason, 'needs-confirmation');
-  assert.equal(pick('2026-11-16', {confirmed: true, sentStepIds: sent}).step.id, 'challenge21_how');
+  assert.equal(pick('2026-11-20', {confirmed: true, sentStepIds: sent}).step.id, 'challenge21_how');
 });
 
 test('les leads blogs exigent toujours la confirmation', () => {
@@ -255,12 +256,12 @@ test('runProspectSequences : confirmation retrouvée en base (repli Firestore) e
     isConfirmedInStore: async () => true,
     markConfirmed: async (email) => void marked.push(email),
   });
-  // challenge21_how (J+14) exige la confirmation ; les 3 premières étapes déjà reçues
+  // challenge21_how (J+19) exige la confirmation ; les 3 premières étapes déjà reçues
   for (const id of ['five_days_invite', 'five_days_reminder', 'challenge21_intro']) {
     db.store.set(`contentEmailsSent/seq_two_practices_${id}_c@example.com`, {sentAt: d('2026-11-01')});
   }
-  const contacts = [contact('c@example.com', {source_optin: '2pratiques', date_optin: '2026-11-24T08:00:00'})];
-  // J+14 après le 24/11 = 8/12
+  const contacts = [contact('c@example.com', {source_optin: '2pratiques', date_optin: '2026-11-19T08:00:00'})];
+  // J+19 après le 19/11 = 8/12
   const stats = await runProspectSequences({contacts, now: d('2026-12-08'), deps});
   assert.equal(stats.sent, 1);
   assert.deepEqual(marked, ['c@example.com']);

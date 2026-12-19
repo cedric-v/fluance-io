@@ -186,14 +186,17 @@ test('relance : seulement les destinataires de la promotion, pas ceux qui ont ac
       contact('achete@example.com', {produits_achetes: '21jours'}), // a acheté le défi après la promotion
       contact('defi@example.com', {produits_achetes: '21jours'}), // avait déjà le défi : relance Illimité
       contact('pasrecu@example.com'),
-      contact('recent@example.com'), // promotion reçue le 9 : trop récente le 12, reprise le 13
+      contact('recent@example.com'), // promotion reçue le 9 : trop récente le 12, reprise le 16
     ],
     clients: [],
     now: day('2027-01-12'),
     deps,
   });
-  assert.deepEqual(sent.map((s) => s.email).sort(), ['defi@example.com', 'recu@example.com']);
-  await runCampaigns({contacts: [contact('recent@example.com')], clients: [], now: day('2027-01-13'), deps});
+  assert.deepEqual(sent.map((s) => s.email).sort(), ['recu@example.com']);
+  await runCampaigns({contacts: [contact('defi@example.com', {produits_achetes: '21jours'})],
+    clients: [], now: day('2027-01-13'), deps});
+  assert.equal(sent.at(-1).email, 'defi@example.com');
+  await runCampaigns({contacts: [contact('recent@example.com')], clients: [], now: day('2027-01-16'), deps});
   assert.equal(sent.at(-1).email, 'recent@example.com');
 });
 

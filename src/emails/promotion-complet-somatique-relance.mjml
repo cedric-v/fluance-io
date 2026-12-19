@@ -51,6 +51,9 @@ permalink: /emails/promotion-complet-somatique-relance.html
         <mj-text>
           Chaque semaine, une nouvelle pratique de 2 à 5 minutes, à votre rythme, depuis chez vous.
         </mj-text>
+        <mj-text>
+          Un moyen de paiement est demandé. Après les 14 jours offerts, l’abonnement passe à 14,90 CHF par mois ou 119 CHF par an selon la formule choisie. Vous pouvez résilier avant la fin de l’essai pour ne rien payer.
+        </mj-text>
         <mj-button href="https://fluance.io/decouvrir-ma-pratique/" align="center" padding="20px">
           Essayer Fluance (14 jours offerts)
         </mj-button>

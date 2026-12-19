@@ -13,6 +13,10 @@
  * Le rendu HTML passe par le template MJML `marketing-message`.
  */
 
+const TRIAL_TERMS = 'Un moyen de paiement est demandé au départ. Après les 14 jours offerts, ' +
+  'l’abonnement passe à 14,90 CHF par mois ou 119 CHF par an selon la formule choisie. ' +
+  'Vous pouvez résilier avant la fin de l’essai pour ne rien payer.';
+
 const URLS = {
   fiveDaysSignup: 'https://fluance.io/cours-en-ligne/5jours/inscription/',
   challenge21: 'https://fluance.io/cours-en-ligne/21-jours-mouvement/',
@@ -72,12 +76,11 @@ function fiveDaysInvite({firstName}) {
 
 function fiveDaysReminder({firstName}) {
   return {
-    subject: withName(firstName, 'cinq minutes, ça se trouve'),
+    subject: withName(firstName, 'cinq minutes pour vous, quand ce sera le bon moment'),
     preheader: 'Le matin, entre deux rendez-vous ou le soir : le parcours s\'adapte à vous.',
     title: 'Cinq minutes pour vous',
     paragraphs: [
-      'Vous avez peut-être pensé : « je n\'ai pas le temps ». C\'est justement pour cela ' +
-        'que chaque pratique du parcours dure <strong>5 minutes</strong>.',
+      'Si vous avez envie de faire une pause, la première pratique vous attend. Elle dure cinq minutes.',
       'Le matin avant de commencer la journée, entre deux tâches, ou le soir pour déposer ' +
         'ce qui s\'est accumulé : vous choisissez le moment.',
       'Le parcours est offert et vous pouvez vous arrêter quand vous voulez.',
@@ -95,23 +98,20 @@ function fiveDaysReminder({firstName}) {
 function challenge21Intro({firstName, afterFiveDays}) {
   return {
     subject: afterFiveDays ?
-      withName(firstName, 'et si on continuait ensemble ?') :
-      withName(firstName, 'sortir des tensions et du trop-plein'),
-    preheader: '21 mini-séries de mouvement pour installer un rythme doux.',
-    title: afterFiveDays ? 'On continue ?' : '21 jours pour remettre du mouvement',
+      withName(firstName, 'laquelle aimeriez-vous refaire ?') :
+      withName(firstName, 'un rendez-vous de quelques minutes avec vous-même'),
+    preheader: 'Une pratique par jour pendant 21 jours, à votre rythme.',
+    title: afterFiveDays ? 'Une pratique à garder' : '21 jours pour remettre du mouvement',
     paragraphs: [
       afterFiveDays ?
-        'Vous avez goûté à Fluance pendant 5 jours. Si vous avez ressenti un peu plus de ' +
-          'légèreté, le défi <strong>21 jours pour remettre du mouvement</strong> permet de ' +
-          'transformer cet essai en habitude.' :
-        'Les tensions du corps et le trop-plein émotionnel ou mental s\'installent ' +
-          'souvent sans bruit. Le défi <strong>21 jours pour remettre du mouvement</strong> ' +
-          'est fait pour les relâcher pas à pas.',
-      'Le principe : 21 mini-séries de pratiques courtes, simples, à faire chez vous. ' +
-        'Fluance ne vous demande pas de « pousser à travers » : on honore ce qui résiste, ' +
-        'et c\'est ce qui permet au changement de se faire.',
+        'Parmi les pratiques de ces cinq jours, y en a-t-il une que vous avez aimé retrouver ? ' +
+        'Vous pouvez la refaire demain. Si vous avez seulement essayé la première, reprenez où vous en êtes.' :
+        'Pensez à un moment où vous aimeriez faire une pause dans votre journée. ' +
+        'Quel mouvement vous ferait plaisir à ce moment-là ?',
+      'Si un rendez-vous quotidien vous aide, j’ai préparé un défi de 21 jours, avec une pratique guidée par jour. ' +
+        'Il coûte <strong>19 CHF</strong>, en un seul paiement.',
     ],
-    ctaLabel: 'Découvrir le défi 21 jours',
+    ctaLabel: 'Découvrir le déroulement des 21 jours',
     ctaUrl: URLS.challenge21,
     signature: SIGNATURE,
   };
@@ -140,10 +140,10 @@ function challenge21How({firstName}) {
 function challenge21Last({firstName}) {
   return {
     subject: withName(firstName, 'dernier mot sur les 21 jours'),
-    preheader: 'Pas de pression : une dernière invitation, puis je vous laisse tranquille.',
+    preheader: 'Vous pourrez reprendre à votre rythme.',
     title: 'Une dernière invitation',
     paragraphs: [
-      'Je ne vous écrirai plus à propos du défi après cet email.',
+      'C’est la dernière invitation de cette série. Vous pourrez retrouver le défi à votre rythme.',
       'Si le moment est bon pour vous, c\'est ici : 21 jours pour revenir à votre corps, ' +
         'à votre rythme et sans forcer.',
       'Sinon, aucun souci : vous continuerez à recevoir de temps en temps des idées de ' +
@@ -181,9 +181,9 @@ function unlimitedIntro({firstName}) {
 
 function unlimitedLast({firstName}) {
   return {
-    subject: withName(firstName, 'un rappel doux pour Fluance Illimité'),
+    subject: withName(firstName, 'un moment à vous chaque semaine ?'),
     preheader: 'Comment se sent votre corps aujourd\'hui ? Et dans trois mois ?',
-    title: 'Un rappel doux',
+    title: 'Un moment à vous',
     paragraphs: [
       'Comment se sent votre corps aujourd\'hui ? Et comment aimeriez-vous qu\'il se ' +
         'sente dans trois mois ?',
@@ -274,7 +274,7 @@ function blogWelcome({firstName, site, fiveDaysUrl}) {
   };
 }
 
-function blogValue({firstName, site, fiveDaysUrl}) {
+function blogValue({firstName, site}) {
   const theme = blogTheme(site);
   return {
     subject: withName(firstName, 'un autre chemin vers la détente'),
@@ -284,10 +284,10 @@ function blogValue({firstName, site, fiveDaysUrl}) {
       theme.valueLead,
       'Fluance est l\'approche que je pratique et partage : du mouvement libre, du souffle ' +
         'et une part de jeu, en quelques minutes seulement.',
-      'Le plus simple pour la découvrir reste le parcours de 5 jours.',
+      'Choisissez une pratique selon votre envie du moment.',
     ],
-    ctaLabel: 'Essayer les 5 jours offerts',
-    ctaUrl: fiveDaysUrl || URLS.fiveDaysSignup,
+    ctaLabel: 'Choisir ma pratique',
+    ctaUrl: URLS.myPractice,
     signature: SIGNATURE,
   };
 }
@@ -328,9 +328,8 @@ const POST_CHALLENGE = {
     preheader: 'Garder l\'élan acquis pendant 21 jours, sans forcer.',
     title: 'Bravo pour ces 21 jours',
     paragraphs: [
-      'Félicitations : vous avez terminé le défi <strong>21 jours pour remettre du mouvement</strong>.',
-      'Vous avez posé des bases : plus de mobilité, plus de conscience, plus de respiration. ' +
-        'La question est maintenant : comment garder cet élan dans la durée ?',
+      'Voilà déjà 21 jours depuis le début du défi. Quel moment avez-vous préféré ?',
+      'Si vous avez envie de retrouver une pratique, elle reste disponible dans votre espace.',
       '<strong>Fluance Illimité</strong> propose de nouvelles pratiques chaque semaine, ' +
         'toujours courtes, pour continuer à entretenir votre corps sans le forcer. ' +
         '<strong>Les 14 premiers jours sont offerts.</strong>',
@@ -340,32 +339,30 @@ const POST_CHALLENGE = {
     signature: SIGNATURE,
   }),
   4: ({firstName}) => ({
-    subject: withName(firstName, 'vous aimeriez continuer, mais vous hésitez ?'),
-    preheader: 'Manque de temps, peur de ne pas tenir : un rythme doux est possible.',
-    title: 'Et si c\'était plus simple que prévu ?',
+    subject: withName(firstName, 'un repère pour retrouver votre pratique'),
+    preheader: 'Choisissez un geste que vous faites déjà chaque jour.',
+    title: 'Une pause après le café ?',
     paragraphs: [
-      'Vous avez déjà montré que vous pouviez vous offrir quelques minutes par jour.',
-      'Peut-être hésitez-vous : manque de temps, peur de ne pas tenir, doute sur l\'intérêt ' +
-        'à long terme. Avec <strong>Fluance Illimité</strong>, vous recevez chaque semaine ' +
-        'une nouvelle pratique courte, pensée pour un quotidien chargé.',
-      'Elle ne demande pas d\'être plus discipliné(e) : elle invite à continuer à votre rythme. ' +
-        '<strong>14 jours offerts</strong> pour essayer, sans engagement.',
+      'Pensez à un geste familier, comme poser votre tasse ou fermer votre ordinateur.',
+      'La prochaine fois, prenez un instant pour sentir vos pieds au sol. ' +
+        'Si vous en avez envie, refaites un mouvement que vous avez aimé pendant le défi.',
+      'Vous pouvez garder ce petit rendez-vous tel quel, ou choisir une autre pratique selon votre envie du jour.',
     ],
-    ctaLabel: 'Voir Fluance Illimité',
-    ctaUrl: URLS.unlimited,
+    ctaLabel: 'Choisir ma pratique du jour',
+    ctaUrl: URLS.myPractice,
     signature: SIGNATURE,
   }),
   8: ({firstName}) => ({
-    subject: withName(firstName, 'un dernier rappel doux'),
+    subject: withName(firstName, 'quelle pratique aimeriez-vous garder ?'),
     preheader: 'Comment aimeriez-vous que votre corps se sente dans trois mois ?',
-    title: 'Un dernier rappel doux',
+    title: 'Une pratique à garder',
     paragraphs: [
       'Comment se sent votre corps aujourd\'hui ? Et comment aimeriez-vous qu\'il se sente ' +
         'dans trois ou six mois ?',
       'Si vous souhaitez garder cet élan, <strong>Fluance Illimité</strong> peut devenir ' +
         'votre rituel hebdomadaire. Fluance ne force pas le changement : c\'est un espace où ' +
         'le corps peut se sentir en sécurité pour lâcher prise.',
-      'C\'est mon dernier message à ce sujet. <strong>14 jours offerts</strong> si le moment est bon.',
+      'Cette série se termine ici. <strong>14 jours offerts</strong> si le moment est bon.',
     ],
     ctaLabel: 'Rejoindre Fluance Illimité',
     ctaUrl: URLS.unlimited,
@@ -464,8 +461,6 @@ function freeUpgradeIntro({firstName}) {
     paragraphs: [
       'Vous avez découvert les premières pratiques gratuites. <strong>Fluance Illimité</strong> ouvre toute la ' +
         'bibliothèque : parcours, nouvelles pratiques chaque semaine et le défi des 21 jours, inclus.',
-      '<strong>Les 14 premiers jours sont offerts.</strong> Un moyen de paiement est demandé pour démarrer, ' +
-        'rien n\'est prélevé pendant l\'essai, et vous résiliez en 1 clic avant la fin si cela ne vous convient pas.',
     ],
     ctaLabel: 'Essayer 14 jours offerts',
     ctaUrl: URLS.unlimited,
@@ -509,4 +504,4 @@ const CONTENT = {
   'free-upgrade-last': freeUpgradeLast,
 };
 
-module.exports = {CONTENT, OFFER_CONTENT, POST_CHALLENGE, URLS, withUtm, withName, BLOG_THEMES};
+module.exports = {TRIAL_TERMS, CONTENT, OFFER_CONTENT, POST_CHALLENGE, URLS, withUtm, withName, BLOG_THEMES};
