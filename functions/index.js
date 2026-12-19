@@ -48,6 +48,7 @@ const auth = getAuth();
 const {sendAdminAlert} = require('./services/adminAlerts');
 const blogLeadHub = require('./blogLeadHub');
 const marketingEngine = require('./services/marketingSequences');
+const {mailjetAllowsMarketing} = require('./services/marketingPermissions');
 const {listAllMailjetContacts} = require('./services/mailjetContacts');
 
 // Import services nouveaux
@@ -649,6 +650,13 @@ async function isMarketingUnsubscribed(email) {
 async function createMarketingUnsubscribeContext(email) {
   const normalized = normalizeMarketingEmail(email);
   if (!normalized || await isMarketingUnsubscribed(normalized)) return null;
+  try {
+    if (!await mailjetAllowsMarketing(normalized, MAILJET_PRIMARY_LIST_ID)) return null;
+  } catch (error) {
+    // Ne pas bloquer la partie transactionnelle des messages mixtes.
+    console.warn('Marketing suspendu : contrôle Mailjet indisponible', error.name);
+    return null;
+  }
 
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = Timestamp.fromMillis(Date.now() + 365 * 24 * 60 * 60 * 1000);
@@ -8952,8 +8960,8 @@ exports.sendPasswordResetEmailViaMailjet = onCall(
 
           // Envoyer l'email de redirection vers les opt-ins
           const marketingContext = await createMarketingUnsubscribeContext(normalizedEmail);
-          const unsubscribeUrl = marketingContext?.unsubscribeUrl ||
-            'https://fluance.io/desinscription/';
+          if (!marketingContext) return {success: true, isClient: false};
+          const {unsubscribeUrl} = marketingContext;
           const emailSubject = 'Bienvenue sur Fluance : découvrez nos offres gratuites';
           const emailHtml = loadEmailTemplate('non-client-connexion', {unsubscribeUrl});
           const emailText = `Bienvenue sur Fluance\n\n` +
@@ -9335,8 +9343,8 @@ exports.sendSignInLinkViaMailjet = onCall(
 
           // Envoyer l'email de redirection vers les opt-ins
           const marketingContext = await createMarketingUnsubscribeContext(normalizedEmail);
-          const unsubscribeUrl = marketingContext?.unsubscribeUrl ||
-            'https://fluance.io/desinscription/';
+          if (!marketingContext) return {success: true, isClient: false};
+          const {unsubscribeUrl} = marketingContext;
           const emailSubject = 'Bienvenue sur Fluance : découvrez nos offres gratuites';
           const emailHtml = loadEmailTemplate('non-client-connexion', {unsubscribeUrl});
           const emailText = `Bienvenue sur Fluance\n\n` +
