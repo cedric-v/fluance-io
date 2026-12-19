@@ -34,4 +34,15 @@ async function mailjetAllowsMarketing(email, listId, env = process.env, fetchImp
   throw new Error('Incomplete Mailjet list check');
 }
 
-module.exports = {mailjetAllowsMarketing};
+async function allowsMarketing(email, listId, isUnsubscribed, check = mailjetAllowsMarketing) {
+  if (!email || await isUnsubscribed(email)) return false;
+  try {
+    return await check(email, listId);
+  } catch (error) {
+    // Conserver la partie transactionnelle des messages mixtes.
+    console.warn('Marketing suspendu : contrôle Mailjet indisponible', error.name);
+    return false;
+  }
+}
+
+module.exports = {mailjetAllowsMarketing, allowsMarketing};

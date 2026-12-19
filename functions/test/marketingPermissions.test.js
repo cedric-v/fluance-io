@@ -38,3 +38,15 @@ test('une panne ou une réponse invalide ne donne aucune autorisation', async ()
     await assert.rejects(mailjetAllowsMarketing(email, 42, env, async () => response));
   }
 });
+
+test('les deux contrôles sont nécessaires et une panne Mailjet suspend le marketing', async () => {
+  const {allowsMarketing} = require('../services/marketingPermissions');
+  const yes = async () => true;
+  const no = async () => false;
+  assert.equal(await allowsMarketing(email, 42, yes, yes), false);
+  assert.equal(await allowsMarketing(email, 42, no, no), false);
+  assert.equal(await allowsMarketing(email, 42, no, yes), true);
+  assert.equal(await allowsMarketing(email, 42, no, async () => {
+    throw new Error('offline');
+  }), false);
+});

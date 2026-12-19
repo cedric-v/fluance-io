@@ -48,7 +48,7 @@ const auth = getAuth();
 const {sendAdminAlert} = require('./services/adminAlerts');
 const blogLeadHub = require('./blogLeadHub');
 const marketingEngine = require('./services/marketingSequences');
-const {mailjetAllowsMarketing} = require('./services/marketingPermissions');
+const {allowsMarketing} = require('./services/marketingPermissions');
 const {listAllMailjetContacts} = require('./services/mailjetContacts');
 
 // Import services nouveaux
@@ -649,14 +649,7 @@ async function isMarketingUnsubscribed(email) {
  */
 async function createMarketingUnsubscribeContext(email) {
   const normalized = normalizeMarketingEmail(email);
-  if (!normalized || await isMarketingUnsubscribed(normalized)) return null;
-  try {
-    if (!await mailjetAllowsMarketing(normalized, MAILJET_PRIMARY_LIST_ID)) return null;
-  } catch (error) {
-    // Ne pas bloquer la partie transactionnelle des messages mixtes.
-    console.warn('Marketing suspendu : contrôle Mailjet indisponible', error.name);
-    return null;
-  }
+  if (!await allowsMarketing(normalized, MAILJET_PRIMARY_LIST_ID, isMarketingUnsubscribed)) return null;
 
   const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = Timestamp.fromMillis(Date.now() + 365 * 24 * 60 * 60 * 1000);
