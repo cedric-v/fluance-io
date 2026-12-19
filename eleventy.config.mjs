@@ -436,8 +436,8 @@ export default function (eleventyConfig) {
 
       if (pagePath.includes('/decouvrir-ma-pratique/') ||
           pagePath.includes('/discover-my-practice/')) {
-        // Abonnement = produit (pas un cours daté) : Product + Offers avec
-        // UnitPriceSpecification (billingDuration) et marque/vendeur explicites.
+        // Accès en ligne sans expédition physique. Les offres décrivent
+        // les deux périodicités du même service.
         const isFr = pageLocale === 'fr';
         const subscriptionOffer = (name, price, duration) => ({
           "@type": "Offer",
@@ -457,12 +457,13 @@ export default function (eleventyConfig) {
         });
         courseSchema = {
           "@context": "https://schema.org",
-          "@type": "Product",
+          "@type": "Service",
+          "provider": { "@id": `${baseUrl}/#organization` },
           "name": isFr ? "Fluance Illimité" : "Fluance Unlimited",
           "description": isFr
             ? "L'approche Fluance complète en ligne : accès à toutes les pratiques de mouvement, de souffle et de jeu. Abonnement mensuel ou annuel, 14 jours offerts."
             : "The complete Fluance approach online: access to all movement, breath and play practices. Monthly or annual plan, 14 days free.",
-          "sku": "FLUANCE-ILLIMITE",
+          "identifier": "FLUANCE-ILLIMITE",
           "image": `${baseUrl}/assets/img/cedric-bord-mer.jpg`,
           "brand": { "@type": "Brand", "name": "Fluance" },
           "url": pageUrl,
