@@ -80,7 +80,7 @@
       "get": {
         "tags": ["booking"],
         "summary": "Check whether a person has an active pass",
-        "description": "Returns PII (name) and pass information. Requires an API key with the `pass:read` scope. Rate limited per IP and per email.",
+        "description": "Returns whether the address has an active pass. Name and pass details are only returned when a Firebase ID token of the pass owner is also sent. Requires an API key with the `pass:read` scope. Rate limited per IP and per email.",
         "operationId": "checkPassStatus",
         "security": [{ "ApiKeyAuth": [] }],
         "parameters": [

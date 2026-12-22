@@ -19,7 +19,7 @@ writeFileSync(resolve(siteDir, '_redirects'), redirectLines.join('\n') + '\n', '
 console.log(`✅ Generated _redirects with ${redirectLines.length} rules`);
 
 const SECURITY_HEADERS = [
-  'Strict-Transport-Security: max-age=31536000; includeSubDomains',
+  'Strict-Transport-Security: max-age=31536000',
   'X-Content-Type-Options: nosniff',
   'Referrer-Policy: strict-origin-when-cross-origin',
   'Permissions-Policy: camera=(), microphone=(), geolocation=(), interest-cohort=()',

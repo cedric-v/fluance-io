@@ -51,6 +51,7 @@ const marketingEngine = require('./services/marketingSequences');
 const {TRIAL_TERMS} = require('./services/marketingContent');
 const {reserveMarketing} = require('./services/marketingCadence');
 const {allowsMarketing} = require('./services/marketingPermissions');
+const {getClientIp, isLocalRuntime, hasProvenEmail, toPublicPassStatus, buildCancelConfirmationPage} = require('./services/requestSecurity');
 const {listAllMailjetContacts} = require('./services/mailjetContacts');
 
 // Import services nouveaux
@@ -126,21 +127,6 @@ function checkManualApiKey(req) {
 }
 
 /**
- * Retourne l'IP du client (header x-forwarded-for ou socket).
- * @param {Object} req - Requête HTTP (ou rawRequest pour les onCall)
- * @returns {string}
- */
-function getClientIp(req) {
-  const headers = (req && req.headers) || (req && req.rawRequest && req.rawRequest.headers) || {};
-  const fwd = headers['x-forwarded-for'] || headers['x-real-ip'];
-  if (fwd) {
-    return String(fwd).split(',')[0].trim();
-  }
-  const ip = (req && req.ip) || (req && req.socket && req.socket.remoteAddress);
-  return ip || 'unknown';
-}
-
-/**
  * Extrait les informations d'attribution du trafic (referer / UTM) depuis une requête.
  * Lit le header HTTP `Referer` (la page qui a déclenché l'appel) et en extrait
  * l'origine, les paramètres UTM et les identifiants publicitaires (gclid, fbclid).
@@ -201,22 +187,6 @@ function extractAttributionFromRequest(req, opts = {}) {
     }
   }
   return attribution;
-}
-
-/**
- * Retourne true si l'IP est privée/locale (développement local uniquement).
- * @param {string} ip
- * @returns {boolean}
- */
-function isPrivateIp(ip) {
-  if (!ip) return false;
-  if (ip === '::1' || ip === '127.0.0.1' || ip === 'localhost' || ip === '::ffff:127.0.0.1') {
-    return true;
-  }
-  return /^10\./.test(ip) ||
-    /^192\.168\./.test(ip) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(ip) ||
-    /^169\.254\./.test(ip);
 }
 
 /**
@@ -4512,29 +4482,13 @@ exports.validatePartnerCode = onRequest(
         return res.status(400).json({valid: false, error: 'Code is required'});
       }
 
-      // Configuration des codes partenaires
-      // Format: { code: { discountPercent: number, description: string, validFor: string[] } }
-      const PARTNER_CODES = {
-        'DUPLEX10': {
-          discountPercent: 10,
-          description: 'Remise Duplex 10%',
-          validFor: ['semester_pass'], // Valide uniquement pour Pass Semestriel
-        },
-        'RETRAITE50': {
-          discountPercent: 50,
-          description: 'Remise Retraite 50%',
-          validFor: ['flow_pass', 'semester_pass'], // Valide pour Flow Pass et Pass Semestriel
-        },
-      // Ajoutez d'autres codes ici
-      // 'AUTRECODE': {
-      //   discountPercent: 15,
-      //   description: 'Autre remise',
-      //   validFor: ['semester_pass', 'flow_pass'],
-      // },
-      };
+      // Limite les essais : sans elle, les codes se devinent en boucle.
+      const ipLimit = await checkRateLimit(`ip:${getClientIp(req)}`, 'validatePartnerCode', 30, 3600);
+      if (ipLimit.limited) {
+        return res.status(429).json({valid: false, message: 'Trop de tentatives. Réessayez plus tard.'});
+      }
 
-      const normalizedCode = code.toUpperCase().trim();
-      const partnerCode = PARTNER_CODES[normalizedCode];
+      const partnerCode = bookingService.getPartnerCode(code);
 
       if (!partnerCode) {
         return res.json({
@@ -5224,7 +5178,8 @@ exports.verifyToken = onCall(
         // Cela est nécessaire si l'utilisateur existait déjà (créé via passwordless par exemple)
         // ou si on veut s'assurer que le mot de passe correspond au token
         try {
-          await auth.updateUser(userRecord.uid, {password: password});
+          // Le token a été reçu par email : l'adresse est prouvée.
+          await auth.updateUser(userRecord.uid, {password: password, emailVerified: true});
           console.log(`[verifyToken] Password updated for user ${email}`);
         } catch (updateError) {
           console.error(`[verifyToken] Error updating password for ${email}:`, updateError);
@@ -6061,8 +6016,8 @@ exports.subscribeToNewsletter = onCall(
       // 🔒 Turnstile : vérification OBLIGATOIRE pour toute requête publique.
       // Les anciens paramètres client isLocalhost / turnstileSkipped permettaient
       // de contourner la protection anti-bot : ils sont supprimés. Le statut
-      // localhost est désormais déterminé côté serveur (IP privée).
-      const isLocal = isPrivateIp(clientIp);
+      // local est déterminé par l'émulateur Firebase, jamais par la requête.
+      const isLocal = isLocalRuntime();
       if (!isLocal) {
         const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
         if (!turnstileSecret) {
@@ -6421,7 +6376,7 @@ exports.createFreeAccount = onCall(
       }
 
       // 🔒 Turnstile : vérification obligatoire hors réseau privé (local).
-      const isLocal = isPrivateIp(clientIp);
+      const isLocal = isLocalRuntime();
       if (!isLocal) {
         const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
         if (!turnstileSecret) {
@@ -7682,7 +7637,7 @@ exports.subscribeToStagesWaitingList = onCall(
       // 🔒 Turnstile : vérification OBLIGATOIRE pour toute requête publique.
       // Les anciens paramètres client isLocalhost / turnstileSkipped permettaient
       // de contourner la protection anti-bot : ils sont supprimés.
-      const isLocal = isPrivateIp(clientIp);
+      const isLocal = isLocalRuntime();
       if (!isLocal) {
         const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
         if (!turnstileSecret) {
@@ -8474,8 +8429,8 @@ exports.subscribeTo5Days = onCall(
 
       // 🔒 Turnstile : vérification OBLIGATOIRE pour toute requête publique.
       // Le paramètre client isLocalhost permettait de contourner la protection :
-      // le statut localhost est désormais déterminé côté serveur (IP privée).
-      const isLocal = isPrivateIp(clientIp);
+      // le statut local est déterminé par l'émulateur Firebase, jamais par la requête.
+      const isLocal = isLocalRuntime();
       if (!isLocal) {
         const turnstileSecret = process.env.TURNSTILE_SECRET_KEY;
         if (!turnstileSecret) {
@@ -9155,7 +9110,8 @@ exports.verifyPasswordResetToken = onCall(
         // Réinitialiser le mot de passe via Firebase Admin SDK
         const adminAuth = getAuth();
         const userRecord = await adminAuth.getUserByEmail(email);
-        await adminAuth.updateUser(userRecord.uid, {password: newPassword});
+        // Le lien a été reçu par email : l'adresse est prouvée.
+        await adminAuth.updateUser(userRecord.uid, {password: newPassword, emailVerified: true});
 
         // Marquer le token comme utilisé
         await db.collection('passwordResetTokens').doc(token).update({
@@ -9246,7 +9202,14 @@ exports.sendSignInLinkViaMailjet = onCall(
         throw new HttpsError('invalid-argument', 'Email is required');
       }
 
-      const normalizedEmail = email.toLowerCase().trim();
+      const normalizedEmail = String(email).toLowerCase().trim();
+
+      // 🔒 Endpoint public qui envoie un email : limiter par IP et par adresse.
+      const ipLimit = await checkRateLimit(`ip:${getClientIp(request.rawRequest)}`, 'sendSignInLink', 10, 3600);
+      const emailLimit = await checkRateLimit(normalizedEmail, 'sendSignInLink', 5, 3600);
+      if (ipLimit.limited || emailLimit.limited) {
+        throw new HttpsError('resource-exhausted', 'Trop de demandes. Réessayez plus tard.');
+      }
 
       try {
       // Utiliser getAuth() directement pour éviter les problèmes d'initialisation
@@ -9326,7 +9289,7 @@ exports.sendSignInLinkViaMailjet = onCall(
                 method: 'POST',
                 headers: {
                   'Content-Type': 'application/json',
-                  'Authorization': `Basic ${mailjetAuth}`,
+                  'Authorization': `Basic ${mailjetAuthNonClient}`,
                 },
                 body: JSON.stringify(contactData),
               });
@@ -9412,7 +9375,7 @@ exports.sendSignInLinkViaMailjet = onCall(
           const checkResponse = await fetch(contactUrl, {
             method: 'GET',
             headers: {
-              'Authorization': `Basic ${auth}`,
+              'Authorization': `Basic ${mailjetAuth}`,
             },
           });
 
@@ -9428,7 +9391,7 @@ exports.sendSignInLinkViaMailjet = onCall(
               method: 'POST',
               headers: {
                 'Content-Type': 'application/json',
-                'Authorization': `Basic ${auth}`,
+                'Authorization': `Basic ${mailjetAuth}`,
               },
               body: JSON.stringify(contactData),
             });
@@ -11260,7 +11223,8 @@ exports.registerPresentielCourse = onRequest(
 
       // Vérification simple de l'API key (à remplacer par une vraie clé secrète)
       const expectedApiKey = process.env.PRESENTIEL_API_KEY;
-      if (!expectedApiKey || apiKey !== expectedApiKey) {
+      const digest = (value) => crypto.createHash('sha256').update(String(value || '')).digest();
+      if (!expectedApiKey || !crypto.timingSafeEqual(digest(apiKey), digest(expectedApiKey))) {
         console.error('Invalid or missing API key for registerPresentielCourse');
         return res.status(401).json({success: false, error: 'Unauthorized'});
       }
@@ -11866,6 +11830,14 @@ exports.resendBookingOptInConfirmation = onCall(
       }
 
       const normalizedEmail = email.toLowerCase().trim();
+
+      // 🔒 Endpoint public qui envoie un email : limiter par IP et par adresse.
+      const ipLimit = await checkRateLimit(`ip:${getClientIp(request.rawRequest)}`, 'resendBookingOptIn', 10, 3600);
+      const emailLimit = await checkRateLimit(normalizedEmail, 'resendBookingOptIn', 5, 3600);
+      if (ipLimit.limited || emailLimit.limited) {
+        throw new HttpsError('resource-exhausted', 'Trop de demandes. Réessayez plus tard.');
+      }
+
       const bookingsSnapshot = await db.collection('bookings')
           .where('email', '==', normalizedEmail)
           .get();
@@ -13551,7 +13523,13 @@ exports.checkUserPass = onRequest(
 
       try {
         const result = await passService.checkUserPass(db, email);
-        return res.json(result);
+        // 🔒 Nom, détail et identifiant du pass : seulement pour son titulaire
+        // connecté. Connaître un email ne suffit pas.
+        const idToken = await verifyIdToken(req);
+        const isOwner = !!idToken &&
+          String(idToken.email || '').toLowerCase().trim() === String(email).toLowerCase().trim() &&
+          await hasProvenEmail(db, idToken);
+        return res.json(isOwner ? result : toPublicPassStatus(result));
       } catch (error) {
         console.error('Error checking user pass:', error);
         return res.status(500).json({error: error.message});
@@ -13579,7 +13557,8 @@ exports.bookCourse = onRequest(
     },
     async (req, res) => {
       try {
-        console.log('📦 bookCourse request body:', JSON.stringify(req.body));
+        // Ne pas journaliser le corps : il contient nom, email et téléphone.
+        console.log('📦 bookCourse:', {courseId: req.body?.courseId, usePass: !!req.body?.usePass});
         console.log('🔍 Checking services... bookingService:', !!bookingService, 'passService:', !!passService);
         if (!bookingService) {
           console.error('❌ bookingService is missing!');
@@ -13661,6 +13640,13 @@ exports.bookCourse = onRequest(
               message: 'Ce pass est associé à un autre compte. Vérifiez l\'email utilisé.',
             });
           }
+          if (!await hasProvenEmail(db, idToken)) {
+            return res.status(403).json({
+              success: false,
+              error: 'EMAIL_NOT_VERIFIED',
+              message: 'Confirmez votre adresse email pour utiliser votre pass.',
+            });
+          }
         }
 
         // Initialiser Stripe
@@ -13698,6 +13684,14 @@ exports.bookCourse = onRequest(
           }
 
           const activePass = passStatus.pass;
+          // 🔒 Le pass demandé doit appartenir à cette personne.
+          if (passId && !passStatus.availablePasses.some((pass) => pass.passId === passId)) {
+            return res.status(400).json({
+              success: false,
+              error: 'NO_ACTIVE_PASS',
+              message: 'Ce pass n\'est pas associé à votre compte.',
+            });
+          }
           const targetPassId = passId || activePass.passId;
 
           // Vérifier la disponibilité du cours
@@ -14489,6 +14483,12 @@ exports.cancelCourseBooking = onRequest(
       if (!tokenEmail || tokenEmail !== email.toLowerCase().trim()) {
         return res.status(403).json({error: 'Email does not match authenticated account'});
       }
+      if (!await hasProvenEmail(db, idToken)) {
+        return res.status(403).json({
+          error: 'EMAIL_NOT_VERIFIED',
+          message: 'Confirmez votre adresse email pour accéder à vos réservations.',
+        });
+      }
 
       // Vérifier que l'email correspond à la réservation
       const bookingDoc = await db.collection('bookings').doc(bookingId).get();
@@ -14541,6 +14541,12 @@ exports.getUserBookings = onRequest(
       const tokenEmail = (idToken.email || '').toLowerCase().trim();
       if (!tokenEmail || tokenEmail !== String(email).toLowerCase().trim()) {
         return res.status(403).json({error: 'Email does not match authenticated account'});
+      }
+      if (!await hasProvenEmail(db, idToken)) {
+        return res.status(403).json({
+          error: 'EMAIL_NOT_VERIFIED',
+          message: 'Confirmez votre adresse email pour accéder à vos réservations.',
+        });
       }
 
       // 🔒 Anti-énumération : rate limiting par IP et par email
@@ -14692,6 +14698,12 @@ exports.transferCourseBooking = onRequest(
       if (!tokenEmail || tokenEmail !== String(email).toLowerCase().trim()) {
         return res.status(403).json({error: 'Email does not match authenticated account'});
       }
+      if (!await hasProvenEmail(db, idToken)) {
+        return res.status(403).json({
+          error: 'EMAIL_NOT_VERIFIED',
+          message: 'Confirmez votre adresse email pour accéder à vos réservations.',
+        });
+      }
 
       try {
         const result = await bookingService.transferBooking(db, bookingId, newCourseId, email);
@@ -14739,6 +14751,15 @@ exports.cancelBookingByToken = onRequest(
 
           const errorMessage = errorMessages[tokenValidation.error] || 'Une erreur est survenue.';
           return res.redirect(`https://fluance.io/presentiel/desinscription?error=${encodeURIComponent(errorMessage)}`);
+        }
+
+        // 🔒 Ouvrir le lien ne doit pas annuler : les antivirus de messagerie
+        // visitent les liens des emails. L'annulation exige un clic (POST).
+        if (req.method !== 'POST') {
+          res.set('Cache-Control', 'no-store');
+          res.set('Content-Security-Policy',
+              'default-src \'none\'; style-src \'unsafe-inline\'; frame-ancestors \'none\'; base-uri \'none\'');
+          return res.status(200).type('html').send(buildCancelConfirmationPage(token));
         }
 
         // Annuler la réservation
