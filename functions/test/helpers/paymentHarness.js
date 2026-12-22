@@ -44,6 +44,14 @@ const fakeStripe = {
     }),
     update: record('subscriptions.update', (id, params) => ({...subscriptions[id], ...params})),
   },
+  customers: {
+    retrieve: record('customers.retrieve', (id) => ({id, email: 'client@example.com', metadata: {}})),
+  },
+  paymentIntents: {
+    retrieve: record('paymentIntents.retrieve', (id) => ({
+      id, metadata: {system: 'firebase', product: '21jours', email: 'client@example.com'},
+    })),
+  },
   prices: {
     retrieve: record('prices.retrieve', (id) => ({
       id, currency: 'chf', tax_behavior: 'inclusive', unit_amount: 3000, product: {tax_code: 'txcd_10000000'},
@@ -137,5 +145,8 @@ async function sendWebhook(type, object, {signature} = {}) {
 
 module.exports = {
   emails, reset, sendWebhook, stripeCalls, store: firestore.store,
+  setSubscription: (id, subscription) => {
+    subscriptions[id] = subscription;
+  },
   runPendingSuspensions: () => functions.processPendingSuspensions.run({}),
 };
