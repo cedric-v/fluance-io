@@ -32,8 +32,8 @@ markdownAlternate: /agent/home.md
         <span class="text-sm font-normal opacity-90">en ligne</span>
       </a>
       <a href="{{ '/presentiel/cours-hebdomadaires/' | relativeUrl }}" class="btn-secondary border-[3px] border-[#F5F7F6] bg-[#7A1F3D]/80 text-[#F5F7F6] hover:bg-[#7A1F3D]/90 text-center flex flex-col">
-        <span>Cours en présentiel, région Fribourg</span>
-        <span class="text-sm font-normal opacity-90">(Suisse)</span>
+        <span>Première séance offerte</span>
+        <span class="text-sm font-normal opacity-90">cours en présentiel, région Fribourg (Suisse)</span>
       </a>
     </div>
   </div>
@@ -122,8 +122,8 @@ markdownAlternate: /agent/home.md
       <span class="text-sm font-normal opacity-90">en ligne</span>
     </a>
     <a href="{{ '/presentiel/cours-hebdomadaires/' | relativeUrl }}" class="inline-flex flex-col items-center justify-center rounded-full border-[3px] border-fluance text-fluance bg-[#F5F7F6]/30 hover:bg-fluance hover:text-[#F5F7F6] px-6 py-3 font-bold shadow-lg transition-all duration-200">
-      <span>Cours en présentiel, région Fribourg</span>
-      <span class="text-sm font-normal opacity-90">(Suisse)</span>
+      <span>Première séance offerte</span>
+      <span class="text-sm font-normal opacity-90">cours en présentiel, région Fribourg (Suisse)</span>
     </a>
   </div>
   </div>
