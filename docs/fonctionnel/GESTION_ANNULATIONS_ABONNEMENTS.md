@@ -128,17 +128,18 @@ l'abonnement est marqué pour annulation automatique — aucune action manuelle 
 Cette fonction retire un produit du tableau `products` d'un utilisateur dans Firestore :
 
 ```javascript
-async function removeProductFromUser(email, productName)
+async function removeProductFromUser(db, email, productName, subscriptionId = null)
 ```
 
 **Paramètres** :
 - `email` : Email de l'utilisateur
 - `productName` : Nom du produit à retirer (`'complet'` ou `'21jours'`)
+- `subscriptionId` : Abonnement arrêté ; un compte passé à un autre abonnement garde son accès
 
 **Action** :
-1. Récupère le document utilisateur dans Firestore
+1. Récupère le compte dans Firestore (rangé par uid, ou par email pour les plus anciens)
 2. Filtre le produit du tableau `products`
-3. Met à jour le document utilisateur
+3. Met à jour `products` et l'ancien champ `product`, qui redonnerait sinon l'accès
 
 **Résultat** :
 - L'utilisateur perd immédiatement l'accès au produit dans l'espace membre

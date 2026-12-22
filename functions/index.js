@@ -2179,7 +2179,6 @@ const paymentFailures = createPaymentFailures({
   adminEmail: ADMIN_EMAIL,
   sendMailjetEmail,
   sendCartAbandonmentEmail,
-  getServices: () => ({bookingService, passService}),
 });
 
 /**
@@ -3243,6 +3242,14 @@ Session: ${session.id}
 
           // Seuls les abonnements Firebase (produits en ligne) sont traités ici
           if (system === 'firebase' && product) {
+            // Paiement reçu : clore un éventuel dossier d'échec (sinon l'accès serait suspendu)
+            try {
+              await paymentFailures.onSubscriptionPaid(subscription);
+            } catch (closeError) {
+              console.error('Error closing payment failures:', closeError);
+              return res.status(500).send('Retry payment failure closing');
+            }
+
             // Échéances limitées (focus-sos 3x, site-vitrine 5x) :
             // compter les paiements et annuler après le N-ième
             const maxPayments = getStripeMaxPayments(product, variant);
@@ -9655,7 +9662,7 @@ exports.processPendingSuspensions = onSchedule(
       ...SCHEDULED_FUNCTION_RUNTIME,
       schedule: '0 10 * * *', // Tous les jours à 10h
       timeZone: 'Europe/Paris',
-      secrets: ['MAILJET_API_KEY', 'MAILJET_API_SECRET', 'ADMIN_EMAIL'],
+      secrets: ['MAILJET_API_KEY', 'MAILJET_API_SECRET', 'ADMIN_EMAIL', 'STRIPE_SECRET_KEY'],
       region: 'europe-west1',
     },
     () => paymentFailures.processPendingSuspensions());
