@@ -51,7 +51,7 @@ const marketingEngine = require('./services/marketingSequences');
 const {TRIAL_TERMS} = require('./services/marketingContent');
 const {reserveMarketing} = require('./services/marketingCadence');
 const {allowsMarketing} = require('./services/marketingPermissions');
-const {getClientIp, isLocalRuntime, hasProvenEmail} = require('./services/requestSecurity');
+const {getClientIp, isLocalRuntime, hasProvenEmail, toPublicPassStatus, buildCancelConfirmationPage} = require('./services/requestSecurity');
 const {listAllMailjetContacts} = require('./services/mailjetContacts');
 
 // Import services nouveaux
@@ -4482,29 +4482,13 @@ exports.validatePartnerCode = onRequest(
         return res.status(400).json({valid: false, error: 'Code is required'});
       }
 
-      // Configuration des codes partenaires
-      // Format: { code: { discountPercent: number, description: string, validFor: string[] } }
-      const PARTNER_CODES = {
-        'DUPLEX10': {
-          discountPercent: 10,
-          description: 'Remise Duplex 10%',
-          validFor: ['semester_pass'], // Valide uniquement pour Pass Semestriel
-        },
-        'RETRAITE50': {
-          discountPercent: 50,
-          description: 'Remise Retraite 50%',
-          validFor: ['flow_pass', 'semester_pass'], // Valide pour Flow Pass et Pass Semestriel
-        },
-      // Ajoutez d'autres codes ici
-      // 'AUTRECODE': {
-      //   discountPercent: 15,
-      //   description: 'Autre remise',
-      //   validFor: ['semester_pass', 'flow_pass'],
-      // },
-      };
+      // Limite les essais : sans elle, les codes se devinent en boucle.
+      const ipLimit = await checkRateLimit(`ip:${getClientIp(req)}`, 'validatePartnerCode', 30, 3600);
+      if (ipLimit.limited) {
+        return res.status(429).json({valid: false, message: 'Trop de tentatives. Réessayez plus tard.'});
+      }
 
-      const normalizedCode = code.toUpperCase().trim();
-      const partnerCode = PARTNER_CODES[normalizedCode];
+      const partnerCode = bookingService.getPartnerCode(code);
 
       if (!partnerCode) {
         return res.json({
@@ -11239,7 +11223,8 @@ exports.registerPresentielCourse = onRequest(
 
       // Vérification simple de l'API key (à remplacer par une vraie clé secrète)
       const expectedApiKey = process.env.PRESENTIEL_API_KEY;
-      if (!expectedApiKey || apiKey !== expectedApiKey) {
+      const digest = (value) => crypto.createHash('sha256').update(String(value || '')).digest();
+      if (!expectedApiKey || !crypto.timingSafeEqual(digest(apiKey), digest(expectedApiKey))) {
         console.error('Invalid or missing API key for registerPresentielCourse');
         return res.status(401).json({success: false, error: 'Unauthorized'});
       }
@@ -13538,7 +13523,13 @@ exports.checkUserPass = onRequest(
 
       try {
         const result = await passService.checkUserPass(db, email);
-        return res.json(result);
+        // 🔒 Nom, détail et identifiant du pass : seulement pour son titulaire
+        // connecté. Connaître un email ne suffit pas.
+        const idToken = await verifyIdToken(req);
+        const isOwner = !!idToken &&
+          String(idToken.email || '').toLowerCase().trim() === String(email).toLowerCase().trim() &&
+          await hasProvenEmail(db, idToken);
+        return res.json(isOwner ? result : toPublicPassStatus(result));
       } catch (error) {
         console.error('Error checking user pass:', error);
         return res.status(500).json({error: error.message});
@@ -13693,6 +13684,14 @@ exports.bookCourse = onRequest(
           }
 
           const activePass = passStatus.pass;
+          // 🔒 Le pass demandé doit appartenir à cette personne.
+          if (passId && !passStatus.availablePasses.some((pass) => pass.passId === passId)) {
+            return res.status(400).json({
+              success: false,
+              error: 'NO_ACTIVE_PASS',
+              message: 'Ce pass n\'est pas associé à votre compte.',
+            });
+          }
           const targetPassId = passId || activePass.passId;
 
           // Vérifier la disponibilité du cours
@@ -14752,6 +14751,15 @@ exports.cancelBookingByToken = onRequest(
 
           const errorMessage = errorMessages[tokenValidation.error] || 'Une erreur est survenue.';
           return res.redirect(`https://fluance.io/presentiel/desinscription?error=${encodeURIComponent(errorMessage)}`);
+        }
+
+        // 🔒 Ouvrir le lien ne doit pas annuler : les antivirus de messagerie
+        // visitent les liens des emails. L'annulation exige un clic (POST).
+        if (req.method !== 'POST') {
+          res.set('Cache-Control', 'no-store');
+          res.set('Content-Security-Policy',
+              'default-src \'none\'; style-src \'unsafe-inline\'; frame-ancestors \'none\'; base-uri \'none\'');
+          return res.status(200).type('html').send(buildCancelConfirmationPage(token));
         }
 
         // Annuler la réservation

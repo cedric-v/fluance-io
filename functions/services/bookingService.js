@@ -168,6 +168,16 @@ const PARTNER_CODES = {
 };
 
 /**
+ * Retourne la configuration d'un code partenaire, ou null s'il est inconnu.
+ * @param {string} code
+ * @returns {Object|null}
+ */
+function getPartnerCode(code) {
+  const normalizedCode = String(code || '').toUpperCase().trim();
+  return Object.hasOwn(PARTNER_CODES, normalizedCode) ? PARTNER_CODES[normalizedCode] : null;
+}
+
+/**
  * Calcule le montant avec remise si un code partenaire est fourni
  * @param {number} originalAmount - Montant original en centimes
  * @param {string} pricingOption - Option tarifaire
@@ -185,7 +195,7 @@ function calculatePriceWithDiscount(originalAmount, pricingOption, partnerCode =
   }
 
   const normalizedCode = partnerCode.toUpperCase().trim();
-  const codeConfig = PARTNER_CODES[normalizedCode];
+  const codeConfig = getPartnerCode(normalizedCode);
 
   if (!codeConfig) {
     return {
@@ -1382,6 +1392,7 @@ async function markTransferTokenAsUsed(db, token) {
 }
 
 module.exports = {
+  getPartnerCode,
   PRICING,
   PAYMENT_METHODS,
   BOOKING_STATUS,

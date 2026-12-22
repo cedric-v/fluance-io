@@ -4,7 +4,10 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
-const {getClientIp, isLocalRuntime, hasProvenEmail} = require('../services/requestSecurity');
+const {
+  getClientIp, isLocalRuntime, hasProvenEmail, toPublicPassStatus, buildCancelConfirmationPage,
+} = require('../services/requestSecurity');
+const {getPartnerCode} = require('../services/bookingService');
 
 function fakeDb(docs) {
   return {
@@ -48,6 +51,34 @@ test('chaque endpoint protégé par verifyIdToken exige aussi un email prouvé',
   const source = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
   const calls = source.match(/await verifyIdToken\(req\)/g) || [];
   const proofs = source.match(/await hasProvenEmail\(db, idToken\)/g) || [];
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   assert.equal(proofs.length, calls.length);
+});
+
+test('toPublicPassStatus ne révèle ni nom, ni identifiant, ni usage', () => {
+  const publicStatus = toPublicPassStatus({
+    hasActivePass: true, isFirstVisit: false, canUseTrial: false, message: 'Flow Pass : 3/10',
+    firstName: 'Léa', lastName: 'Martin', availablePasses: [{passId: 'p1'}],
+    pass: {passId: 'p1', passType: 'flow_pass', passName: 'Flow Pass', sessionsRemaining: 3},
+  });
+  assert.deepEqual(publicStatus.pass, {passType: 'flow_pass', passName: 'Flow Pass'});
+  assert.doesNotMatch(JSON.stringify(publicStatus), /Léa|Martin|p1|3\/10|sessions/);
+});
+
+test('page d\'annulation : formulaire POST, token assaini', () => {
+  const page = buildCancelConfirmationPage('abc"><script>x</script>');
+  assert.match(page, /<form method="post">/);
+  assert.doesNotMatch(page, /<script/);
+});
+
+test('l\'annulation par lien n\'a lieu qu\'en POST', () => {
+  const source = fs.readFileSync(path.join(__dirname, '..', 'index.js'), 'utf8');
+  const body = source.slice(source.indexOf('exports.cancelBookingByToken'));
+  assert.ok(body.indexOf('req.method !== \'POST\'') < body.indexOf('bookingService.cancelBooking('));
+});
+
+test('getPartnerCode : insensible à la casse, inconnu = null', () => {
+  assert.equal(getPartnerCode(' duplex10 ').discountPercent, 10);
+  assert.equal(getPartnerCode('constructor'), null);
+  assert.equal(getPartnerCode(undefined), null);
 });

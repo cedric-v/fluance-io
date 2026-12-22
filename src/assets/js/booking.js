@@ -108,6 +108,7 @@
       bookingError: 'Erreur de connexion. Veuillez réessayer.',
       sessionsRemaining: 'Séances restantes',
       unlimitedAccess: 'Accès illimité',
+      passLoginHint: 'Connectez-vous pour voir le détail de votre pass et réserver.',
       daysRemaining: 'jours restants',
       bookWithFlowPass: 'Réserver (1 séance sera décomptée)',
       bookWithSemesterPass: 'Réserver avec mon Pass Semestriel',
@@ -133,6 +134,7 @@
       bookingError: 'Connection error. Please try again.',
       sessionsRemaining: 'Sessions remaining',
       unlimitedAccess: 'Unlimited access',
+      passLoginHint: 'Log in to see your pass details and book.',
       daysRemaining: 'days remaining',
       bookWithFlowPass: 'Book (1 session will be deducted)',
       bookWithSemesterPass: 'Book with my Semester Pass',
@@ -1317,7 +1319,10 @@
     currentUserEmail = email.toLowerCase().trim();
 
     try {
-      const response = await fetch(`${CONFIG.API_BASE_URL}/checkUserPass?email=${encodeURIComponent(email)}`);
+      // Connecté : le serveur ajoute le détail du pass et le nom.
+      const authToken = await getFirebaseIdToken();
+      const response = await fetch(`${CONFIG.API_BASE_URL}/checkUserPass?email=${encodeURIComponent(email)}`,
+        authToken ? { headers: { 'Authorization': 'Bearer ' + authToken } } : undefined);
       const data = await response.json();
 
       userPassStatus = data;
@@ -1412,7 +1417,7 @@
             </div>
           </div>
           <div class="mt-4 pt-4 border-t border-white/20">
-            ${isFlowPass ? `
+            ${!pass.passId ? `<p>${t.passLoginHint}</p>` : isFlowPass ? `
               <div class="flex justify-between items-center">
                 <span>${t.sessionsRemaining}</span>
                 <span class="text-2xl font-bold">${pass.sessionsRemaining}/${pass.sessionsTotal}</span>
@@ -1433,7 +1438,7 @@
         <form id="pass-booking-form" class="space-y-4">
           <input type="hidden" name="email" value="${email}">
           <input type="hidden" name="usePass" value="true">
-          <input type="hidden" name="passId" value="${pass.passId}">
+          <input type="hidden" name="passId" value="${pass.passId || ''}">
           
           <div class="grid grid-cols-2 gap-4">
             <div>
@@ -2170,7 +2175,7 @@
         // Le cours a été annulé entre l'ouverture de la modale et la validation
         renderCourseCancelledState();
         return;
-      } else if (result.error === 'AUTH_REQUIRED' || result.error === 'EMAIL_MISMATCH') {
+      } else if (['AUTH_REQUIRED', 'EMAIL_MISMATCH', 'EMAIL_NOT_VERIFIED'].includes(result.error)) {
         submitBtn.disabled = false;
         submitBtn.textContent = originalText;
         if (errorContainer) {

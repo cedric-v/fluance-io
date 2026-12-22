@@ -61,4 +61,66 @@ async function hasProvenEmail(db, idToken) {
   });
 }
 
-module.exports = {getClientIp, isLocalRuntime, hasProvenEmail};
+/**
+ * Statut du pass visible sans connexion : de quoi guider la réservation, sans
+ * nom, identifiant ni détail d'utilisation.
+ * @param {object} status - Résultat de passService.checkUserPass
+ * @return {object}
+ */
+function toPublicPassStatus(status) {
+  const result = {
+    hasActivePass: status.hasActivePass === true,
+    isFirstVisit: status.isFirstVisit === true,
+    canUseTrial: status.canUseTrial === true,
+    availablePasses: [],
+    message: status.hasActivePass ? 'Un pass actif est associé à cette adresse.' : status.message,
+  };
+  if (status.pass) {
+    result.pass = {passType: status.pass.passType, passName: status.pass.passName};
+  }
+  return result;
+}
+
+/**
+ * Page de confirmation d'annulation (bouton POST).
+ * @param {string} token
+ * @return {string}
+ */
+function buildCancelConfirmationPage(token) {
+  const safeToken = String(token).replace(/[^A-Za-z0-9_-]/g, '');
+  return `<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Annuler ma réservation | Fluance</title>
+<style>
+body{font-family:system-ui,sans-serif;background:#fdfaf6;color:#3e3a35;margin:0;padding:3rem 1.5rem;text-align:center}
+main{max-width:32rem;margin:0 auto}
+button{background:#7a1f3d;color:#fff;border:0;border-radius:999px;padding:.9rem 1.8rem;font:inherit;cursor:pointer}
+a{color:#7a1f3d}
+</style>
+</head>
+<body>
+<main>
+<h1>Annuler votre réservation ?</h1>
+<p>Vous pourrez ensuite choisir un autre cours.</p>
+<p lang="en">Cancel your booking? You can then choose another class.</p>
+<form method="post">
+<input type="hidden" name="token" value="${safeToken}">
+<button type="submit">Oui, annuler / Yes, cancel</button>
+</form>
+<p><a href="https://fluance.io/">Garder ma réservation / Keep my booking</a></p>
+</main>
+</body>
+</html>`;
+}
+
+module.exports = {
+  getClientIp,
+  isLocalRuntime,
+  hasProvenEmail,
+  toPublicPassStatus,
+  buildCancelConfirmationPage,
+};
