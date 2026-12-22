@@ -5,7 +5,7 @@
 Ce système gère automatiquement les échecs de paiement pour les abonnements, avec :
 - ✅ Relances progressives par email
 - ✅ Options de paiement alternatives (Stripe, PayPal)
-- ✅ Délai de grâce de 7 jours avant suspension
+- ✅ Délai de grâce de 3 jours après la 3e tentative
 - ✅ 3 tentatives avant suspension définitive
 - ✅ Conformité aux bonnes pratiques européennes (RGPD, délais raisonnables)
 
@@ -32,14 +32,20 @@ Ce système gère automatiquement les échecs de paiement pour les abonnements, 
 1. **Tentative 1-2** : Email avec lien de mise à jour de carte
    - Lien vers Stripe Customer Portal
    - Option alternative PayPal
-   - Accès conservé pendant 7 jours
+   - Accès conservé
 2. **Tentative 3** : Dernier avertissement
    - Email avec avertissement de suspension imminente
    - Accès conservé pendant 3 jours supplémentaires
-3. **Après 3 tentatives** : Suspension
-   - Abonnement suspendu dans Stripe
-   - Accès retiré après délai de grâce (3 jours)
+3. **3 jours après la 3e tentative, sans paiement** : Suspension
+   - Prélèvements mis en pause dans Stripe
+   - Accès retiré
    - Email de suspension avec lien de réactivation
+4. **Paiement reçu** (`invoice.paid`), à tout moment :
+   - Dossier clos (`resolved`) : la suspension prévue n'a pas lieu
+   - Si l'abonnement était déjà suspendu : accès rendu, prélèvements repris
+
+Ces relances ne concernent que l'abonnement `complet`. Les prestations cedricv.com
+payées en plusieurs fois et le pass semestriel n'en déclenchent pas.
 
 **Template email** : `echec-paiement-renouvellement.mjml`
 
@@ -69,14 +75,13 @@ paymentFailures/
       ├── product: "complet"
       ├── amount: 30.00
       ├── currency: "CHF"
-      ├── attemptCount: 1-3
+      ├── attemptCount: 1-3 (plus si Stripe réessaie pendant le délai)
       ├── firstFailureAt: Timestamp
       ├── lastFailureAt: Timestamp
       ├── isFirstPayment: boolean
       ├── failureReasons: [
       │   {
       │     invoiceId: "in_xxxxx",
-      │     reason: "Card declined",
       │     amount: 30.00,
       │     currency: "CHF",
       │     failedAt: Timestamp
@@ -91,7 +96,10 @@ paymentFailures/
       │ ]
       ├── status: "active" | "pending_suspension" | "suspended" | "resolved"
       ├── suspendAt: Timestamp (si status = "pending_suspension")
-      └── suspendedAt: Timestamp (si status = "suspended")
+      ├── suspendedAt: Timestamp (si status = "suspended")
+      ├── removedAccess: [{userId, product}] (accès à rendre si le client paie)
+      ├── resolvedReason: "paid" | "subscription_deleted" (si status = "resolved")
+      └── resolvedAt: Timestamp (si status = "resolved")
 ```
 
 ## ⚙️ Configuration
@@ -100,6 +108,8 @@ paymentFailures/
 
 Assurez-vous que ces événements sont configurés dans Stripe Dashboard :
 - ✅ `invoice.payment_failed` (échec de paiement)
+- ✅ `invoice.paid` (paiement reçu, clôt le dossier)
+- ✅ `customer.subscription.deleted` (abonnement terminé)
 
 ### Fonction scheduled
 
@@ -144,7 +154,7 @@ La fonction `processPendingSuspensions` s'exécute **quotidiennement à 10h** (E
 
 ### Bonnes pratiques respectées
 
-1. **Délai de grâce raisonnable** : 7 jours pour régulariser
+1. **Délai de grâce raisonnable** : 3 jours après la 3e tentative
 2. **Plusieurs tentatives** : 3 tentatives avant suspension
 3. **Communication claire** : Emails explicites avec options
 4. **Options alternatives** : Stripe et PayPal
@@ -153,11 +163,14 @@ La fonction `processPendingSuspensions` s'exécute **quotidiennement à 10h** (E
 
 ### Délais
 
-- **Tentative 1-2** : Accès conservé 7 jours
+- **Tentative 1-2** : Accès conservé
 - **Tentative 3** : Accès conservé 3 jours supplémentaires
 - **Après suspension** : Accès retiré, mais réactivation possible à tout moment
 
 ## 🧪 Test
+
+Tests automatiques : `functions/test/paymentFailures.test.js` (code dans
+`functions/services/paymentFailures.js`). À la main, en mode test Stripe :
 
 Pour tester la gestion des échecs de paiement :
 

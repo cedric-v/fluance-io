@@ -41,7 +41,7 @@ test('facture : secret de paiement (confirmation_secret ou ancien payment_intent
 
 test('code : plus d\'accès aux champs Stripe retirés', () => {
   const root = path.join(__dirname, '..');
-  const sources = ['index.js', 'services/bookingService.js']
+  const sources = ['index.js', 'services/bookingService.js', 'services/paymentFailures.js']
       .map((f) => [f, fs.readFileSync(path.join(root, f), 'utf8')]);
   const forbidden = [
     /\binvoice\.subscription\b/, /\binvoice\.payment_intent\b/, /\bsub(scription)?\.current_period_end\b/,
