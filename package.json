@@ -46,9 +46,12 @@
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.0",
-    "cheerio": "^1.2.0",
+    "css-select": "^7.0.0",
+    "domutils": "^4.1.2",
     "html-minifier-next": "^9.0.0",
     "mjml": "^5.3.0",
+    "parse5": "^8.1.1",
+    "parse5-htmlparser2-tree-adapter": "^8.0.2",
     "postcss": "^8.5.26",
     "postcss-cli": "^12.0.0",
     "qrcode": "^1.5.4",
@@ -75,7 +78,8 @@
     "yaml": "2.9.1",
     "websocket-driver": "0.8.3",
     "css-what": "8.1.0",
-    "parse5": "8.1.1"
+    "domutils": "$domutils",
+    "parse5": "$parse5"
   },
   "engines": {
     "node": ">=26"
