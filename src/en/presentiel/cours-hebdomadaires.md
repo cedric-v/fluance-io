@@ -25,6 +25,12 @@ templateEngineOverride: njk
           Want to discover the Fluance universe? Your <strong class="mark-gold">first session is free</strong>.
         </p>
 
+        <p class="mb-6">
+          <a href="{{ '/en/presentiel/reserver/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex text-lg px-8 py-4">
+            Book my free first session →
+          </a>
+        </p>
+
         <p class="text-lg text-[#3E3A35]">
           Fluance is a free and conscious movement class right next to Fribourg (Granges-Paccot, Switzerland), accessible to everyone, with no prerequisites.
         </p>
@@ -61,7 +67,7 @@ templateEngineOverride: njk
         <h3 class="text-xl font-semibold text-fluance mb-3">Mandatory registration</h3>
         <div class="text-center">
           <a href="{{ '/en/presentiel/reserver/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex text-lg px-8 py-4">
-            Book a class →
+            Book my free first session →
           </a>
         </div>
       </div>
@@ -169,7 +175,7 @@ templateEngineOverride: njk
     </div>
 
     <div class="text-center pt-6">
-      <a href="{{ '/en/presentiel/reserver/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex text-lg px-8 py-4">Book a class →</a>
+      <a href="{{ '/en/presentiel/reserver/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex text-lg px-8 py-4">Book my free first session →</a>
     </div>
   </article>
 </section>

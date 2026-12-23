@@ -25,6 +25,12 @@ templateEngineOverride: njk
           Envie de découvrir l'univers Fluance ? Votre <strong class="mark-gold">première séance est offerte</strong>.
         </p>
 
+        <p class="mb-6">
+          <a href="{{ '/presentiel/reserver/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex text-lg px-8 py-4">
+            Réserver ma première séance offerte →
+          </a>
+        </p>
+
         <p class="text-lg text-[#3E3A35]">
           Fluance est un cours de mouvement libre et conscient juste à côté de Fribourg (Granges-Paccot, Suisse), accessible à tous, sans prérequis.
         </p>
@@ -61,7 +67,7 @@ templateEngineOverride: njk
         <h3 class="text-xl font-semibold text-fluance mb-3">Inscription obligatoire</h3>
         <div class="text-center">
           <a href="{{ '/presentiel/reserver/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex text-lg px-8 py-4">
-            Réserver un cours →
+            Réserver ma première séance offerte →
           </a>
         </div>
       </div>
@@ -169,7 +175,7 @@ templateEngineOverride: njk
     </div>
 
     <div class="text-center pt-6">
-      <a href="{{ '/presentiel/reserver/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex text-lg px-8 py-4">Réserver un cours →</a>
+      <a href="{{ '/presentiel/reserver/' | relativeUrl }}" class="btn-primary !text-[#7A1F3D] bg-[#E6B84A] hover:bg-[#E8C15A] inline-flex text-lg px-8 py-4">Réserver ma première séance offerte →</a>
     </div>
   </article>
 </section>
